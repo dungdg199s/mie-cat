@@ -25,9 +25,10 @@ import * as todoView from "./views/todo";
 import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
+import * as catsView from "./views/cats";
 
-type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings";
-const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView };
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, cats: catsView };
 
 // ---------- Trạng thái ----------
 let tasks: Task[] = [];
@@ -64,7 +65,7 @@ function renderStatus() {
 // ---------- Điều hướng ----------
 function showView(v: View) {
   currentView = v;
-  for (const id of ["search", "chat", "todo", "events", "schedules", "settings"]) {
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "cats"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
@@ -103,6 +104,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav
   });
 }
 $("#mode-clear").addEventListener("click", () => setMode("all"));
+// Bấm logo con mèo: mở màn chọn mèo / skin.
+$("#logo-btn").addEventListener("click", () => showView("cats"));
 
 // Sidebar mở rộng / thu gọn (nhớ trong máy)
 const rail = $("#rail");

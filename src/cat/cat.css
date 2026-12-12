@@ -1,0 +1,618 @@
+/* Mie — the hand-drawn cat. Colors and every animation live here; the shapes are in cat.ts. */
+
+.mie-cat {
+  --fur: #2a2b3d;
+  --cream: #f6f1e7;
+  --eye: #e8c547;
+  --pupil: #1d1d29;
+  --pink: #e7a1a4;
+  --nose: #e58f96;
+  --collar: #e0803a;
+  --bell: #f2c14e;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+
+.mie-cat * {
+  transform-box: view-box;
+}
+
+/* ---------- Colors ---------- */
+.mie-cat .fur {
+  fill: var(--fur);
+}
+
+.mie-cat .tail path {
+  fill: none;
+  stroke: var(--fur);
+  stroke-width: 11;
+  stroke-linecap: round;
+  transition: stroke-width 0.2s;
+}
+
+.mie-cat .cream {
+  fill: var(--cream);
+}
+
+.mie-cat .ear-in {
+  fill: var(--pink);
+}
+
+.mie-cat .nose {
+  fill: var(--nose);
+}
+
+.mie-cat .mouth {
+  fill: none;
+  stroke: var(--fur);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.mie-cat .whiskers path {
+  fill: none;
+  stroke: #d9d0c2;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.mie-cat .iris {
+  fill: var(--eye);
+}
+
+.mie-cat .pupil {
+  fill: var(--pupil);
+  transition: rx 0.2s, ry 0.2s;
+}
+
+.mie-cat .shine {
+  fill: #fff;
+}
+
+.mie-cat .collar {
+  fill: none;
+  stroke: var(--collar);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.mie-cat .bell {
+  fill: var(--bell);
+  stroke: #c99a2e;
+  stroke-width: 1;
+}
+
+.mie-cat .lids path {
+  fill: none;
+  stroke: var(--pupil);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.mie-cat .shadow {
+  fill: rgba(0, 0, 0, 0.2);
+}
+
+.mie-cat .blush {
+  fill: #f08a8a;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+/* ---------- Idle: breathing, tail, head ---------- */
+.mie-cat .torso {
+  transform-origin: 100px 160px;
+  animation: mie-breathe 3s ease-in-out infinite;
+}
+
+.mie-cat .head {
+  transform-origin: 100px 104px;
+  animation: mie-headbob 3s ease-in-out infinite;
+  transition: transform 0.6s ease;
+}
+
+.mie-cat .tail {
+  transform-origin: 128px 154px;
+  animation: mie-sway 2.6s ease-in-out infinite alternate;
+}
+
+.mie-cat .ear-l {
+  transform-origin: 80px 62px;
+  transition: transform 0.2s;
+}
+
+.mie-cat .ear-r {
+  transform-origin: 120px 62px;
+  transition: transform 0.2s;
+}
+
+.mie-cat .body {
+  transform-origin: 100px 162px;
+}
+
+@keyframes mie-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.03);
+  }
+}
+
+@keyframes mie-headbob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.3px);
+  }
+}
+
+@keyframes mie-sway {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+
+/* Blink and ear twitch (classes toggled from cat.ts) */
+.mie-cat .eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.07s;
+}
+
+.mie-cat.blink .eye {
+  transform: scaleY(0.08);
+}
+
+.mie-cat .pupils {
+  transition: transform 0.25s ease-out;
+}
+
+.mie-cat.twitch-l .ear-l {
+  animation: mie-twitch-l 0.35s ease;
+}
+
+.mie-cat.twitch-r .ear-r {
+  animation: mie-twitch-r 0.35s ease;
+}
+
+@keyframes mie-twitch-l {
+  40% {
+    transform: rotate(-14deg);
+  }
+}
+
+@keyframes mie-twitch-r {
+  40% {
+    transform: rotate(14deg);
+  }
+}
+
+/* ---------- Events (classes set by emit() in cat.ts) ---------- */
+.mie-cat .mouth-open {
+  display: none;
+  fill: #6b2f36;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mie-cat .think circle {
+  fill: #fff;
+  stroke: #d8cbbb;
+  stroke-width: 1;
+}
+
+.mie-cat .spark path {
+  fill: var(--bell);
+}
+
+.mie-cat .think,
+.mie-cat .spark {
+  display: none;
+}
+
+/* Dragged: ears back, round eyes, tail swinging */
+.mie-cat.dragging .ear-l {
+  transform: rotate(-20deg);
+}
+
+.mie-cat.dragging .ear-r {
+  transform: rotate(20deg);
+}
+
+.mie-cat.dragging .pupil {
+  rx: 4.2;
+  ry: 4.6;
+}
+
+.mie-cat.dragging .tail {
+  animation: mie-sway 0.35s ease-in-out infinite alternate;
+}
+
+.mie-cat.dragging .body {
+  animation: none;
+  transform: scaleY(1.05);
+}
+
+.mie-cat.landed .body {
+  animation: mie-land 0.45s ease-out;
+}
+
+/* Hover: perk up and tilt the head */
+.mie-cat.hover.mood-idle .head {
+  animation: none;
+  transform: rotate(-5deg);
+}
+
+.mie-cat.hover.mood-idle .ear-l,
+.mie-cat.hover.mood-idle .ear-r {
+  transform: scaleY(1.06);
+}
+
+/* Double click: a little jump */
+.mie-cat.jump .body {
+  animation: mie-jump 0.75s ease-out;
+}
+
+/* Chat: thinking dots, a sparkle while using a tool, mouth moving while talking */
+.mie-cat.chat-thinking .think {
+  display: inline;
+}
+
+.mie-cat.chat-thinking .think circle {
+  animation: mie-think 1.2s ease-in-out infinite;
+}
+
+.mie-cat.chat-thinking .think circle:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.mie-cat.chat-thinking .think circle:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.mie-cat.chat-tool .spark {
+  display: inline;
+  transform-origin: 150px 27px;
+  animation: mie-spin 1.2s linear infinite;
+}
+
+.mie-cat.chat-talking.mood-idle .mouth {
+  display: none;
+}
+
+.mie-cat.chat-talking.mood-idle .mouth-open {
+  display: inline;
+  animation: mie-talk 0.32s ease-in-out infinite alternate;
+}
+
+/* Error: sad for a moment */
+.mie-cat.sad .ear-l {
+  transform: rotate(-24deg) translateY(3px);
+}
+
+.mie-cat.sad .ear-r {
+  transform: rotate(24deg) translateY(3px);
+}
+
+.mie-cat.sad .head {
+  animation: none;
+  transform: translateY(3px);
+}
+
+.mie-cat.sad .eye {
+  transform: scaleY(0.65);
+}
+
+/* New task: nod. Break: stretch. Launcher opened: look up attentively. */
+.mie-cat.nod .head {
+  animation: mie-nod 0.9s ease-in-out;
+}
+
+.mie-cat.stretch .body {
+  animation: mie-stretch 1.6s ease-in-out;
+}
+
+.mie-cat.attentive .pupils {
+  transform: translate(0, -2.4px) !important;
+}
+
+.mie-cat.attentive .ear-l,
+.mie-cat.attentive .ear-r {
+  transform: scaleY(1.08);
+}
+
+/* Night: bigger pupils (like real cats), unless something else is going on */
+.mie-cat[data-period="night"]:not(.dragging, .mood-alert) .pupil {
+  rx: 3.8;
+  ry: 6.8;
+}
+
+@keyframes mie-land {
+  40% {
+    transform: scaleY(0.9);
+  }
+}
+
+@keyframes mie-jump {
+  30% {
+    transform: translateY(-22px) rotate(-8deg);
+  }
+  60% {
+    transform: translateY(-22px) rotate(8deg);
+  }
+  85% {
+    transform: translateY(0) scaleY(0.94);
+  }
+}
+
+@keyframes mie-think {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes mie-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mie-talk {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes mie-nod {
+  30% {
+    transform: translateY(3px) rotate(3deg);
+  }
+  60% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes mie-stretch {
+  30%,
+  65% {
+    transform: scale(1.12, 0.86);
+  }
+}
+
+/* Lids (happy ^ ^ / sleepy ‿ ‿) and effects are hidden until their mood */
+.mie-cat .lids,
+.mie-cat .fx > g {
+  display: none;
+}
+
+/* ---------- Happy: petted ---------- */
+.mie-cat.mood-happy .eyes-open {
+  display: none;
+}
+
+.mie-cat.mood-happy .lids-happy,
+.mie-cat.mood-happy .hearts {
+  display: inline;
+}
+
+.mie-cat.mood-happy .blush {
+  opacity: 0.75;
+}
+
+.mie-cat.mood-happy .tail {
+  animation-duration: 0.45s;
+}
+
+.mie-cat.mood-happy .body {
+  animation: mie-hop 0.5s ease-out 2;
+}
+
+.mie-cat.mood-happy .ear-l {
+  transform: rotate(-6deg);
+}
+
+.mie-cat.mood-happy .ear-r {
+  transform: rotate(6deg);
+}
+
+.mie-cat .heart {
+  fill: #ef6f7a;
+  opacity: 0;
+  animation: mie-float 1.4s ease-out infinite;
+}
+
+.mie-cat .heart.h2 {
+  animation-delay: 0.45s;
+}
+
+.mie-cat .heart.h3 {
+  animation-delay: 0.9s;
+}
+
+@keyframes mie-hop {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  35% {
+    transform: translateY(-10px) scaleY(1.03);
+  }
+  65% {
+    transform: translateY(0) scaleY(0.95);
+  }
+}
+
+@keyframes mie-float {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-34px) scale(1);
+    opacity: 0;
+  }
+}
+
+/* ---------- Alert: something is due ---------- */
+.mie-cat.mood-alert .body {
+  animation: mie-hop 0.6s ease-in-out infinite;
+}
+
+.mie-cat.mood-alert .ear-l,
+.mie-cat.mood-alert .ear-r {
+  transform: scaleY(1.14);
+}
+
+.mie-cat.mood-alert .pupil {
+  rx: 4;
+  ry: 5;
+}
+
+.mie-cat.mood-alert .tail {
+  animation-duration: 0.3s;
+}
+
+.mie-cat.mood-alert .tail path {
+  stroke-width: 14;
+}
+
+.mie-cat.mood-alert .bang {
+  display: inline;
+  transform-origin: 150px 34px;
+  animation: mie-bang 0.6s ease-in-out infinite;
+}
+
+.mie-cat .bang circle {
+  fill: var(--collar);
+}
+
+.mie-cat .bang text {
+  fill: #fff;
+  font: 800 17px "Segoe UI", system-ui, sans-serif;
+  text-anchor: middle;
+}
+
+@keyframes mie-bang {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(6deg);
+  }
+}
+
+/* ---------- Sleep: nobody around for a while ---------- */
+.mie-cat.mood-sleep .eyes-open {
+  display: none;
+}
+
+.mie-cat.mood-sleep .lids-sleep,
+.mie-cat.mood-sleep .zzz {
+  display: inline;
+}
+
+.mie-cat.mood-sleep .torso {
+  animation: mie-breathe-deep 4.8s ease-in-out infinite;
+}
+
+.mie-cat.mood-sleep .head {
+  animation: none;
+  transform: translateY(8px) rotate(-7deg);
+}
+
+.mie-cat.mood-sleep .tail {
+  animation: mie-tail-sleep 6s ease-in-out infinite;
+}
+
+.mie-cat.mood-sleep .ear-l {
+  transform: rotate(-10deg);
+}
+
+.mie-cat.mood-sleep .ear-r {
+  transform: rotate(10deg);
+}
+
+.mie-cat.mood-sleep .whiskers {
+  opacity: 0.5;
+}
+
+.mie-cat .zzz text {
+  fill: #8c9ad6;
+  font: 700 14px "Segoe UI", system-ui, sans-serif;
+  opacity: 0;
+  animation: mie-z 3s ease-in-out infinite;
+}
+
+.mie-cat .zzz .z2 {
+  font-size: 17px;
+  animation-delay: 1s;
+}
+
+.mie-cat .zzz .z3 {
+  font-size: 21px;
+  animation-delay: 2s;
+}
+
+@keyframes mie-breathe-deep {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.05);
+  }
+}
+
+@keyframes mie-tail-sleep {
+  0%,
+  100% {
+    transform: rotate(34deg);
+  }
+  50% {
+    transform: rotate(40deg);
+  }
+}
+
+@keyframes mie-z {
+  0% {
+    transform: translate(0, 6px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(10px, -14px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mie-cat *,
+  .mie-cat.mood-happy .body,
+  .mie-cat.mood-alert .body {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

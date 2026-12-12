@@ -11,9 +11,9 @@
     <div class="window">
       <nav id="rail" class="rail" data-i18n-aria="navTools">
         <div class="rail-top">
-          <div class="logo" aria-hidden="true">
+          <button id="logo-btn" class="logo" data-i18n-title="changeCat" data-i18n-aria="changeCat">
             <svg viewBox="0 0 24 24"><path d="M4 3.5l4.2 4h7.6l4.2-4V13a8 8 0 0 1-16 0z" fill="currentColor" /><circle cx="9" cy="12.5" r="1.3" fill="#fffaf3" /><circle cx="15" cy="12.5" r="1.3" fill="#fffaf3" /></svg>
-          </div>
+          </button>
           <span class="rail-name">Mie</span>
         </div>
         <button class="rail-btn" data-nav="search" data-i18n-title="navSearchFull" data-i18n-aria="navSearchFull">
@@ -85,6 +85,7 @@
         <section id="view-events" class="view tool" hidden></section>
         <section id="view-schedules" class="view tool" hidden></section>
         <section id="view-settings" class="view tool" hidden></section>
+        <section id="view-cats" class="view tool" hidden></section>
 
         <footer class="hints">
           <span id="hints-keys" data-i18n-html="hintsKeys"></span>

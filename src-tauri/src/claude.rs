@@ -168,8 +168,34 @@ fn no_window(cmd: &mut Command) {
     let _ = cmd;
 }
 
+/// Mèo đã được báo "đang trả lời" trong lượt này chưa (để chỉ báo một lần).
+static TALKING: AtomicBool = AtomicBool::new(false);
+
 fn emit(app: &AppHandle, payload: Value) {
-    let _ = app.emit_to(LAUNCHER, "chat", payload);
+    let _ = app.emit_to(LAUNCHER, "chat", &payload);
+    // Báo cho mèo trạng thái chat (không gửi nội dung tin nhắn).
+    let state = match payload["type"].as_str() {
+        Some("delta") if !TALKING.swap(true, Ordering::SeqCst) => json!({ "state": "talking" }),
+        Some("tool") => {
+            TALKING.store(false, Ordering::SeqCst);
+            let tool = payload["name"]
+                .as_str()
+                .unwrap_or_default()
+                .trim_start_matches("mcp__mie__");
+            json!({ "state": "tool", "tool": tool })
+        }
+        Some("done") => {
+            TALKING.store(false, Ordering::SeqCst);
+            let failed = payload["isError"].as_bool().unwrap_or(false);
+            json!({ "state": if failed { "error" } else { "done" } })
+        }
+        Some(t @ ("error" | "stopped")) => {
+            TALKING.store(false, Ordering::SeqCst);
+            json!({ "state": t })
+        }
+        _ => return,
+    };
+    crate::cat_event(app, "chat", state);
 }
 
 /// Claude không biết giờ máy, nên gắn kèm vào đầu mỗi tin nhắn.
@@ -391,6 +417,8 @@ pub fn chat_send(app: AppHandle, state: State<ChatState>, text: String) -> Resul
             tr!(en: "Mie is still answering the previous message, hold on", vi: "Mie đang trả lời câu trước, chờ chút nhé", zh: "Mie 还在回答上一条消息,请稍等", ja: "Mie はまだ前の質問に答えています。少し待ってね"),
         );
     }
+    TALKING.store(false, Ordering::SeqCst);
+    crate::cat_event(&app, "chat", json!({ "state": "thinking" }));
     let title: String = text.chars().take(80).collect();
     history::record(
         &app,

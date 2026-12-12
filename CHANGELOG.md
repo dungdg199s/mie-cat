@@ -7,6 +7,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Mie, a hand-drawn SVG cat (now the default skin) with moods: idle (breathing, blinking, ear twitches,
+  eyes following the mouse), happy when petted (hearts), alert when something is due ("!") and asleep
+  after 10 minutes without activity (Zzz). The Lottie cat stays available as the "Classic" skin.
+- `cat-lab.html`, a dev page to preview the cat's moods.
+- Moddable cat skins: plain JavaScript classes extending `MieCat` in `%APPDATA%\com.miecat.app\cats\`,
+  with moods, mouse tracking and custom actions, running in a sandboxed iframe served by a `miecat://`
+  protocol. Includes an SDK, docs (`docs/cat-skins.md`) and the example skin "Ginger".
+- Cat picker: click the logo in the launcher to switch cats (live previews) and play the current
+  skin's actions; skins also play an action at random when idle.
+- Cat events: the cat reacts to being dragged, hovered and double-clicked, to Claude thinking / talking /
+  using a tool / finishing / failing, to tasks being added or done, reminders, break reminders, the time
+  of day (bigger pupils and a shorter sleep timer at night) and the launcher opening. Skins get matching
+  `onDragStart`, `onHover`, `onChat`, `onTaskDone`, `onTime`, … methods. The example skin is updated on
+  upgrade unless you edited it.
 - Desktop cat: transparent, always-on-top window with click-through outside the cat, drag to move,
   pet on left-click, tray icon.
 - Launcher (Ctrl + Shift + Space): unified search over commands, tasks, events, schedules and history;

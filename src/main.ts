@@ -1,11 +1,10 @@
-import lottie from "lottie-web/build/player/lottie_light";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, inTauri, isDueNow, settingsApi, windowApi, type Task } from "./api";
+import { api, inTauri, isDueNow, settingsApi, skinsApi, windowApi, type Task } from "./api";
 import { play } from "./sound";
-import { syncLanguage, t } from "./i18n";
-import blackCat from "./assets/cats/black-cat.json";
+import { getLang, syncLanguage, t } from "./i18n";
+import { CAT_EVENTS, cachedSkin, createCat, isBuiltIn, type CatEventName, type CatHooks, type CatView } from "./cat";
 
 const catEl = document.querySelector<HTMLDivElement>("#cat")!;
 const bubbleEl = document.querySelector<HTMLDivElement>("#bubble")!;
@@ -18,35 +17,40 @@ function log(msg: string) {
 window.addEventListener("error", (e) => log(`JS error: ${e.message} @ ${e.filename}:${e.lineno}`));
 window.addEventListener("unhandledrejection", (e) => log(`Unhandled: ${e.reason}`));
 
-// ---------- Hoạt ảnh ----------
-const anim = lottie.loadAnimation({
-  container: catEl,
-  renderer: "svg",
-  loop: true,
-  autoplay: true,
-  animationData: blackCat,
-});
+// ---------- Con mèo ----------
+// Kiểu mèo: "mie" (vẽ tay, mặc định), "classic" (Lottie) hoặc id một skin plugin trong thư mục cats.
+// Đổi kiểu (launcher → bấm logo) → cửa sổ tải lại.
+const skinId = cachedSkin();
+const hooks: CatHooks = {
+  lang: getLang(),
+  say: (text, ms) => !alerting.length && say(text, ms),
+  sound: (name) => play(name as Parameters<typeof play>[0]),
+  onReady: () => sendTime(true),
+  onError: (message, fatal) => {
+    log(`skin "${skinId}": ${message}`);
+    if (fatal) {
+      cat.destroy();
+      cat = createCat(catEl, "mie");
+      sendTime(true);
+    }
+  },
+};
+// Skin plugin cần thông tin từ manifest: vẽ mèo mặc định trước, có thông tin thì thay.
+let cat: CatView = createCat(catEl, isBuiltIn(skinId) ? skinId : "mie");
+if (!isBuiltIn(skinId)) {
+  skinsApi.list().then((skins) => {
+    const info = skins.find((s) => s.id === skinId);
+    if (!info) return log(`skin "${skinId}" not found, using the default cat`);
+    cat.destroy();
+    cat = createCat(catEl, skinId, info, hooks);
+  });
+}
 
 // ---------- Vùng bấm được (click-through ở mọi chỗ khác) ----------
 const HIT_PADDING = 6;
 
-/** Khung bao phần hình mèo thật sự được vẽ (gộp các nét vẽ), không tính phần canvas trong suốt. */
-function drawnBox(): DOMRect | null {
-  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-  for (const p of catEl.querySelectorAll("svg path")) {
-    if (p.closest("defs")) continue;
-    const box = p.getBoundingClientRect();
-    if (box.width === 0 && box.height === 0) continue;
-    l = Math.min(l, box.left);
-    t = Math.min(t, box.top);
-    r = Math.max(r, box.right);
-    b = Math.max(b, box.bottom);
-  }
-  return l === Infinity ? null : new DOMRect(l, t, r - l, b - t);
-}
-
 function reportHitRect() {
-  const r = drawnBox();
+  const r = cat.hitBox();
   if (!r || !inTauri) return;
   invoke("set_hit_rect", {
     x: r.left - HIT_PADDING,
@@ -56,10 +60,84 @@ function reportHitRect() {
   }).catch((err) => log(`set_hit_rect: ${err}`));
 }
 
-anim.addEventListener("DOMLoaded", reportHitRect);
 window.addEventListener("resize", reportHitRect);
 // Đuôi ve vẩy / mèo nhún nhảy làm khung bao đổi, cập nhật định kỳ cho chắc.
 setInterval(reportHitRect, 500);
+window.setTimeout(reportHitRect, 300);
+
+// ---------- Mắt nhìn theo chuột, tự ngủ khi vắng người ----------
+const SLEEP_AFTER_MS = 10 * 60 * 1000;
+/** Ban đêm mèo buồn ngủ hơn. */
+const SLEEP_AFTER_NIGHT_MS = 5 * 60 * 1000;
+let lastActive = Date.now();
+const wake = () => (lastActive = Date.now());
+
+// Chuột vào / rời mèo → sự kiện "hover".
+let hovering = false;
+
+function onCursor(x: number, y: number) {
+  cat.lookAt(x, y);
+  const box = cat.hitBox();
+  const over = !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  if (over !== hovering) {
+    hovering = over;
+    cat.emit("hover", { over });
+  }
+  // Chuột lại gần mèo cũng tính là có người.
+  const r = catEl.getBoundingClientRect();
+  if (Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < 220) wake();
+}
+
+if (inTauri) void listen<{ x: number; y: number }>("cursor", (e) => onCursor(e.payload.x, e.payload.y));
+else window.addEventListener("mousemove", (e) => onCursor(e.clientX, e.clientY));
+
+// Buổi trong ngày → sự kiện "time" (lúc đầu và mỗi khi đổi buổi).
+type Period = "morning" | "noon" | "afternoon" | "evening" | "night";
+function periodNow(): Period {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return "morning";
+  if (h >= 11 && h < 13) return "noon";
+  if (h >= 13 && h < 18) return "afternoon";
+  if (h >= 18 && h < 22) return "evening";
+  return "night";
+}
+let period: Period | null = null;
+function sendTime(force = false) {
+  const p = periodNow();
+  if (force || p !== period) {
+    period = p;
+    cat.emit("time", { period: p });
+  }
+}
+sendTime(true);
+setInterval(() => sendTime(), 60_000);
+
+setInterval(() => {
+  const limit = period === "night" ? SLEEP_AFTER_NIGHT_MS : SLEEP_AFTER_MS;
+  if (cat.getMood() === "idle" && Date.now() - lastActive > limit) cat.setMood("sleep");
+}, 30_000);
+
+// Sự kiện từ phía Rust: chat (Claude), taskAdded, taskDone, launcher.
+if (inTauri)
+  void listen<{ name: string; data: Record<string, unknown> }>("cat-event", (e) => {
+    const name = e.payload.name as CatEventName;
+    if (!CAT_EVENTS.includes(name)) return;
+    if (name === "chat" || name === "taskDone") wake();
+    cat.emit(name, e.payload.data ?? {});
+  });
+
+// Skin có hành động riêng: launcher bấm nút → chạy; lúc rảnh thì thỉnh thoảng tự làm một cái.
+if (inTauri) void listen<string>("cat-action", (e) => {
+  wake();
+  if (cat.getMood() === "sleep") cat.setMood("idle");
+  cat.doAction(e.payload);
+});
+const idleActionLoop = () => {
+  const list = cat.actions();
+  if (list.length && cat.getMood() === "idle" && !alerting.length) cat.doAction(list[Math.floor(Math.random() * list.length)].id);
+  window.setTimeout(idleActionLoop, (3 + Math.random() * 4) * 60_000);
+};
+window.setTimeout(idleActionLoop, 2 * 60_000);
 
 // ---------- Bong bóng thoại ----------
 let bubbleTimer: number | undefined;
@@ -92,8 +170,9 @@ let tasks: Task[] = [];
 let alerting: Reminder[] = [];
 
 function setAlertMode(on: boolean) {
-  catEl.classList.toggle("alert", on);
-  anim.setSpeed(on ? 2.5 : 1);
+  wake();
+  if (on) cat.setMood("alert");
+  else if (cat.getMood() === "alert") cat.setMood("idle");
 }
 
 const ALERT_PREFIX: Record<Reminder["kind"], string> = {
@@ -130,6 +209,7 @@ if (inTauri) {
   void listen<Reminder>("reminder", (e) => {
     const r = e.payload;
     alerting = alerting.filter((a) => !(a.kind === r.kind && a.id === r.id)).concat(r);
+    cat.emit("reminder", { kind: r.kind, text: r.text });
     play(r.kind === "event" ? "event" : "reminder");
     // Tiếng mèo kêu theo sau tiếng chuông cho dễ thương.
     window.setTimeout(() => play("meow"), 900);
@@ -138,7 +218,12 @@ if (inTauri) {
 }
 
 // ---------- Bấm vào mèo ----------
+let lastClickAt = 0;
+
 function onCatClick() {
+  const now = Date.now();
+  if (now - lastClickAt < 350) cat.emit("doubleClick");
+  lastClickAt = now;
   if (alerting.length) {
     // Đang réo: thôi réo và mở đúng công cụ để bạn xử lý.
     const kind = alerting[alerting.length - 1].kind;
@@ -149,10 +234,10 @@ function onCatClick() {
     return;
   }
   const open = tasks.filter((t) => !t.done).length;
+  wake();
   say(Math.random() < 0.4 && open ? t("tasksLeft", { n: open }) : pick(PET_LINES), 2000);
   play("mew");
-  anim.setSpeed(2);
-  window.setTimeout(() => !alerting.length && anim.setSpeed(1), 1500);
+  cat.pet();
 }
 
 // Chuột phải vào mèo: mở lại launcher ở màn hình trước đó.
@@ -162,6 +247,26 @@ catEl.addEventListener("contextmenu", (e) => {
 });
 
 // ---------- Kéo thả vs. bấm ----------
+// Kéo bắt đầu khi chuột nhấn rồi di chuyển; kết thúc khi cửa sổ ngừng di chuyển một lúc
+// (lúc hệ điều hành đang kéo cửa sổ, trang web không nhận được sự kiện mouseup).
+let dragging = false;
+let dragEndTimer: number | undefined;
+function endDragSoon(ms: number) {
+  window.clearTimeout(dragEndTimer);
+  dragEndTimer = window.setTimeout(() => {
+    if (!dragging) return;
+    dragging = false;
+    cat.emit("dragEnd");
+    reportHitRect();
+  }, ms);
+}
+function startDrag() {
+  dragging = true;
+  cat.emit("dragStart");
+  endDragSoon(1500); // phòng khi cửa sổ không hề di chuyển
+}
+if (inTauri) void getCurrentWindow().onMoved(() => dragging && endDragSoon(300));
+
 // Nhấn rồi kéo > 4px = di chuyển cửa sổ; nhấn rồi thả tại chỗ = bấm vào mèo.
 const DRAG_THRESHOLD = 4;
 let pressAt: { x: number; y: number } | null = null;
@@ -178,6 +283,9 @@ window.addEventListener("mousemove", (e) => {
     Math.abs(e.screenY - pressAt.y) > DRAG_THRESHOLD
   ) {
     pressAt = null;
+    wake();
+    if (cat.getMood() === "sleep") cat.setMood("idle");
+    startDrag();
     if (inTauri) getCurrentWindow().startDragging().catch((err) => log(`drag: ${err}`));
   }
 });
@@ -198,7 +306,10 @@ function scheduleBreak(minutes: number) {
   window.clearInterval(breakTimer);
   if (minutes <= 0) return;
   breakTimer = window.setInterval(() => {
-    if (!alerting.length) say(t("breakMsg", { n: minutes }), 8000);
+    if (!alerting.length) {
+      say(t("breakMsg", { n: minutes }), 8000);
+      cat.emit("break", { minutes });
+    }
   }, minutes * 60 * 1000);
 }
 
@@ -209,4 +320,15 @@ syncLanguage(
   () => settingsApi.get().then((x) => x.language),
   (fn) => settingsApi.onChanged((x) => fn(x.language)),
 );
+
+// Kiểu mèo trong settings.json khác bản đang vẽ → lưu lại và tải lại cửa sổ.
+const syncSkin = (skin: string | undefined) => {
+  const next = skin && /^[a-z0-9_-]{1,40}$/.test(skin) ? skin : "mie";
+  if (next !== cachedSkin()) {
+    localStorage.setItem("mie.skin", next);
+    location.reload();
+  }
+};
+settingsApi.get().then((x) => syncSkin(x.catSkin)).catch(() => {});
+settingsApi.onChanged((x) => syncSkin(x.catSkin));
 say(t("greet"), 4000);

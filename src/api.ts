@@ -192,9 +192,11 @@ export interface Settings {
   autostart: boolean;
   /** "en" | "vi" | "zh" | "ja" */
   language: string;
+  /** "mie" (drawn) | "classic" (Lottie) */
+  catSkin: string;
 }
 
-let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en" };
+let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie" };
 const settingsListeners = new Set<(s: Settings) => void>();
 
 export const settingsApi = {
@@ -309,7 +311,17 @@ export const chatApi = {
   },
 };
 
-export type LauncherView = "search" | "previous" | "chat" | "todo" | "events" | "schedules" | "settings";
+// ---------- Skin mèo (plugin) ----------
+import type { SkinInfo } from "./cat/plugin";
+
+export const skinsApi = {
+  list: (): Promise<SkinInfo[]> => (inTauri ? invoke("list_cat_skins") : Promise.resolve([])),
+  openDir: (): Promise<void> => (inTauri ? invoke("open_cats_dir") : Promise.resolve()),
+  /** Ask the desktop cat (main window) to play one of its custom actions. */
+  action: (id: string): Promise<void> => (inTauri ? invoke("cat_action", { id }) : Promise.resolve()),
+};
+
+export type LauncherView = "search" | "previous" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats";
 
 export const windowApi = {
   hideLauncher: (): Promise<void> => (inTauri ? invoke("hide_launcher") : Promise.resolve()),

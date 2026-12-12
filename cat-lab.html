@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mie — cat lab</title>
+    <!-- Dev-only page to preview the drawn cat's moods: `npm run dev` → http://localhost:1420/cat-lab.html -->
+    <style>
+      body {
+        margin: 0;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: #f3ede4;
+        color: #2b2622;
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 14px 20px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 12px 0 0;
+      }
+      button {
+        font: inherit;
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid #d8cbbb;
+        background: #fff;
+        cursor: pointer;
+      }
+      button.on {
+        background: #b4561c;
+        color: #fff;
+        border-color: #b4561c;
+      }
+      .stage {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        padding: 0 20px 20px;
+      }
+      .scene {
+        height: 360px;
+        border-radius: 14px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 40px;
+        padding-bottom: 24px;
+      }
+      .light {
+        background: #fffaf3;
+        border: 1px solid #eadfd2;
+      }
+      .dark {
+        background: linear-gradient(#5b6b8c, #c79a5e);
+      }
+      .cat {
+        width: 200px;
+        height: 170px;
+      }
+      .cat.big {
+        width: 400px;
+        height: 340px;
+      }
+    </style>
+    <script type="module">
+      import { createDrawnCat } from "/src/cat/cat.ts";
+      const cats = [...document.querySelectorAll(".cat")].map((el) => createDrawnCat(el));
+      for (const b of document.querySelectorAll("button[data-mood]")) {
+        b.addEventListener("click", () => {
+          document.querySelectorAll("button[data-mood]").forEach((x) => x.classList.toggle("on", x === b));
+          cats.forEach((c) => c.setMood(b.dataset.mood));
+        });
+      }
+      document.querySelector("#pet").addEventListener("click", () => cats.forEach((c) => c.pet()));
+      for (const b of document.querySelectorAll("button[data-event]")) {
+        b.addEventListener("click", () => {
+          const data = JSON.parse(b.dataset.data || "{}");
+          cats.forEach((c) => c.emit(b.dataset.event, data));
+          if (b.dataset.event === "dragStart") setTimeout(() => cats.forEach((c) => c.emit("dragEnd")), 1500);
+        });
+      }
+      document.querySelectorAll(".cat").forEach((el, i) => el.addEventListener("click", () => cats[i].pet()));
+      window.addEventListener("mousemove", (e) => cats.forEach((c) => c.lookAt(e.clientX, e.clientY)));
+      window.__cats = cats;
+    </script>
+  </head>
+  <body>
+    <header>
+      <h1>Mie — cat lab</h1>
+      <button data-mood="idle" class="on">Idle</button>
+      <button data-mood="alert">Alert</button>
+      <button data-mood="sleep">Sleep</button>
+      <button id="pet">Pet (happy)</button>
+      <span style="opacity: 0.7">Move the mouse — the eyes follow it. Click a cat to pet it.</span>
+    </header>
+    <header>
+      <strong>Events:</strong>
+      <button data-event="dragStart">drag (1.5 s)</button>
+      <button data-event="hover" data-data='{"over":true}'>hover on</button>
+      <button data-event="hover" data-data='{"over":false}'>hover off</button>
+      <button data-event="doubleClick">double click</button>
+      <button data-event="chat" data-data='{"state":"thinking"}'>chat thinking</button>
+      <button data-event="chat" data-data='{"state":"tool","tool":"create_task"}'>chat tool</button>
+      <button data-event="chat" data-data='{"state":"talking"}'>chat talking</button>
+      <button data-event="chat" data-data='{"state":"done"}'>chat done</button>
+      <button data-event="chat" data-data='{"state":"error"}'>chat error</button>
+      <button data-event="taskAdded" data-data='{"text":"Buy milk"}'>task added</button>
+      <button data-event="taskDone" data-data='{"text":"Buy milk"}'>task done</button>
+      <button data-event="break" data-data='{"minutes":45}'>break</button>
+      <button data-event="time" data-data='{"period":"night"}'>night</button>
+      <button data-event="time" data-data='{"period":"morning"}'>morning</button>
+      <button data-event="launcher" data-data='{"open":true}'>launcher open</button>
+    </header>
+    <div class="stage">
+      <div class="scene light"><div class="cat big"></div></div>
+      <div class="scene dark"><div class="cat"></div><div class="cat"></div></div>
+    </div>
+  </body>
+</html>
