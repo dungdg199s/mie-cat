@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-12
+
 ### Added
 
 - Mie, a hand-drawn SVG cat (now the default skin) with moods: idle (breathing, blinking, ear twitches,
@@ -50,3 +52,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Strict Content Security Policy and minimal Tauri capabilities.
 - Local bridge with a per-launch 256-bit token, constant-time comparison and request size limit.
 - `run_command` cannot be called from the webview.
+
+[Unreleased]: https://github.com/dungdg199s/mie-cat/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/dungdg199s/mie-cat/releases/tag/v0.0.1
