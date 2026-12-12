@@ -8,6 +8,7 @@ let settings: Settings | null = null;
 let bodyEl: HTMLElement;
 let claudeVersion = "";
 let sessionDir = "";
+let sizeTimer: number | undefined;
 
 async function save(patch: Partial<Settings>) {
   if (!settings) return;
@@ -27,6 +28,8 @@ const setRow = (label: string, hint: string, control: HTMLElement) =>
 
 export function render() {
   if (!bodyEl || !settings) return;
+  // Đang kéo / bấm phím trên thanh cỡ mèo: đừng dựng lại (mất thanh đang kéo), rời đi thì vẽ lại.
+  if (document.activeElement?.id === "cat-size") return;
   const s = settings;
 
   const langSel = h("select.field.narrow", { "aria-label": t("langLabel") });
@@ -36,6 +39,26 @@ export function render() {
   langSel.addEventListener("change", () => save({ language: langSel.value }));
 
   const skinBtn = h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("cats") }, t("changeCat"));
+
+  // Cỡ mèo: kéo là đổi ngay (lưu sau khi ngừng kéo một chút), Rust phóng cửa sổ mèo theo.
+  const scale = s.catScale ?? 1;
+  const sizeVal = h("span.pill", {}, `${Math.round(scale * 100)}%`);
+  const size = h("input.range", {
+    type: "range", min: "60", max: "160", step: "5", value: String(Math.round(scale * 100)),
+    id: "cat-size", "aria-label": t("catSize"),
+  });
+  size.addEventListener("blur", () => {
+    window.clearTimeout(sizeTimer);
+    const v = Number(size.value) / 100;
+    if (v !== settings?.catScale) void save({ catScale: v });
+    else render();
+  });
+  size.addEventListener("input", () => {
+    sizeVal.textContent = `${size.value}%`;
+    window.clearTimeout(sizeTimer);
+    sizeTimer = window.setTimeout(() => save({ catScale: Number(size.value) / 100 }), 120);
+  });
+  const sizeReset = h("button.btn", { type: "button", disabled: Math.round(scale * 100) === 100, onclick: () => save({ catScale: 1 }) }, t("catSizeReset"));
 
   const volume = h("input.range", {
     type: "range", min: "0", max: "100", step: "5", value: String(Math.round(s.volume * 100)),
@@ -50,7 +73,11 @@ export function render() {
 
   bodyEl.replaceChildren(
     section(t("secLanguage"), setRow(t("langLabel"), t("langHint"), langSel)),
-    section(t("secCat"), setRow(t("catSkin"), t("catSkinHint"), skinBtn)),
+    section(
+      t("secCat"),
+      setRow(t("catSkin"), t("catSkinHint"), skinBtn),
+      setRow(t("catSize"), t("catSizeHint"), h("div.inline", {}, size, sizeVal, sizeReset)),
+    ),
     section(
       t("secSound"),
       setRow(t("soundOn"), t("soundHint"), switchEl(s.sound, t("soundOn"), (on) => save({ sound: on }))),

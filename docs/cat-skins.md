@@ -4,8 +4,10 @@ A skin replaces how Mie looks and moves. It is a folder with a small JavaScript 
 no tools: edit the file, then press **Reload** in Mie's cat picker.
 
 Skins live in `%APPDATA%\com.miecat.app\cats\`. Open it from the launcher: click the **cat logo** at the
-top of the sidebar → **Open skins folder**. Mie installs an example skin, **Ginger**, the first time it
-runs — copying it is the fastest way to start.
+top of the sidebar → **Open skins folder**. Mie installs two example skins the first time it runs:
+**Ginger** (a simple orange tabby — the easiest to read) and **Mochi** (an anime-style chibi cat with
+many expressions, a `THEME` colour table at the top and every event handled). Copying one is the fastest
+way to start.
 
 ## Folder layout
 
@@ -33,6 +35,11 @@ cats/
 
 `width` / `height` is the drawing area in CSS pixels (max 220 × 200). The cat should stand on the bottom
 edge; the space above is shared with the speech bubble.
+
+The user can scale the cat with **Settings → Cat → Cat size** (60 %–160 %). Mie zooms the whole cat
+window, so the cat appears at `width` × `height` × scale on screen, but your skin never has to care:
+`init`, `look` coordinates and the hit rect you report all stay in the manifest's CSS pixels at every
+scale. Draw with vector graphics (SVG, CSS) or high-resolution images so it stays sharp when scaled up.
 
 ## The class
 
@@ -101,13 +108,39 @@ text of messages.
 | Helper | |
 |---|---|
 | `this.say(text, ms = 3000)` | Speech bubble above the cat (max 120 characters) |
-| `this.sound(name)` | Play a Mie sound: `"mew"`, `"meow"`, `"done"`, `"reminder"`, `"event"` |
+| `this.sound(name, { volume })` | Play a Mie sound (`"mew"`, `"meow"`, `"done"`, `"reminder"`, `"event"`) or a sound file from your skin folder, e.g. `"sounds/purr.wav"` — see [Sounds](#sounds) |
+| `this.preload(...files)` | Load sound files early so the first play starts instantly |
+| `this.volume` | The app's volume for your sounds (0–1; 0 when sound is off in Settings) |
 | `this.flash(mood, ms)` | Switch mood for a while, then go back |
 | `this.text(value)` | Pick the user's language from `"text"` or `{ en, vi, zh, ja }` |
 | `this.lang` | `"en"`, `"vi"`, `"zh"` or `"ja"` |
 | `this.mood` | Current mood |
 | `this.period` | Current time of day (see `onTime`) |
 | `this.root`, `this.ctx` | The element to draw in; `{ lang, width, height }` |
+
+## Sounds
+
+Put `.wav`, `.mp3` or `.ogg` files in your skin folder (for example in `sounds/`) and play them with a
+path relative to the folder:
+
+```js
+mount() {
+  // …draw the cat…
+  this.preload("sounds/purr.wav", "sounds/pop.wav");
+}
+
+onPet() {
+  super.onPet();
+  this.sound("sounds/pop.wav", { volume: 0.6 }); // 60 % of the app's volume
+}
+```
+
+- Sounds follow Mie's **Sound** switch and **Volume** in Settings — when sound is off, nothing plays.
+- Paths must stay inside your folder (no `..`, no absolute paths or URLs); a bad name reports an error.
+- At most 4 sounds play at the same time; extra ones are skipped.
+- Keep them short (under ~2 s) and quiet — the cat lives on someone's desktop all day.
+- **Mochi** shows the pattern: a `SOUNDS` table at the top of `cat.js` maps moments (pet, purr, drag,
+  task done, wink, spin…) to files in `mochi/sounds/`. Replace a file or set an entry to `null`.
 
 ## Rules of the sandbox
 

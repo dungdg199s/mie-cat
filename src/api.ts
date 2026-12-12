@@ -194,9 +194,11 @@ export interface Settings {
   language: string;
   /** "mie" (drawn) | "classic" (Lottie) */
   catSkin: string;
+  /** Cat size multiplier, 0.6 – 1.6 (1 = 220x210 window). */
+  catScale: number;
 }
 
-let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie" };
+let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie", catScale: 1 };
 const settingsListeners = new Set<(s: Settings) => void>();
 
 export const settingsApi = {

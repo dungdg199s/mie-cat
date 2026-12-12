@@ -61,6 +61,16 @@
         width: 200px;
         height: 170px;
       }
+      #bubble {
+        position: fixed;
+        top: 12px;
+        right: 20px;
+        background: #fff;
+        border: 1px solid #d8cbbb;
+        border-radius: 12px;
+        padding: 8px 14px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+      }
       .cat.big {
         width: 400px;
         height: 340px;
@@ -68,7 +78,68 @@
     </style>
     <script type="module">
       import { createDrawnCat } from "/src/cat/cat.ts";
-      const cats = [...document.querySelectorAll(".cat")].map((el) => createDrawnCat(el));
+
+      // ?skin=<id> previews a skin from src-tauri/cat-sdk/<id>/ (e.g. ?skin=mochi) instead of Mie.
+      const skinId = new URLSearchParams(location.search).get("skin");
+      const bubble = document.querySelector("#bubble");
+      window.addEventListener("message", (e) => {
+        const BUILTIN = { mew: "mew.wav", meow: "meow.ogg", done: "done.mp3", reminder: "reminder.wav", event: "event.wav" };
+        if (e.data?.mie === 1 && e.data.type === "sound" && BUILTIN[e.data.name]) {
+          const a = new Audio(`/sounds/${BUILTIN[e.data.name]}`);
+          a.volume = 0.7;
+          a.play().catch(() => {});
+        }
+        if (e.data?.mie === 1 && e.data.type === "say") {
+          bubble.textContent = e.data.text;
+          bubble.hidden = false;
+          clearTimeout(bubble.t);
+          bubble.t = setTimeout(() => (bubble.hidden = true), e.data.ms);
+        }
+      });
+      const EVENTS = {
+        dragStart: (c) => c.onDragStart(), dragEnd: (c) => c.onDragEnd(), hover: (c, d) => c.onHover(!!d.over),
+        doubleClick: (c) => c.onDoubleClick(), chat: (c, d) => c.onChat(d.state, d.tool),
+        taskAdded: (c, d) => c.onTaskAdded(d.text), taskDone: (c, d) => c.onTaskDone(d.text),
+        reminder: (c, d) => c.onReminder(d.kind, d.text), break: (c, d) => c.onBreak(d.minutes),
+        time: (c, d) => { c.period = d.period; c.onTime(d.period); }, launcher: (c, d) => c.onLauncher(!!d.open),
+      };
+      let actions = [];
+      async function pluginCats(els) {
+        const base = `/src-tauri/cat-sdk/${skinId}`;
+        const manifest = await (await fetch(`${base}/manifest.json`)).json();
+        const Skin = (await import(`${base}/${manifest.entry}`)).default;
+        actions = Object.entries(Skin.actions ?? {}).map(([id, l]) => ({ id, label: l.en ?? l }));
+        return els.map((el) => {
+          const k = el.classList.contains("big") ? 2 : 1;
+          el.style.width = `${manifest.width * k}px`;
+          el.style.height = `${manifest.height * k}px`;
+          const s = new Skin(el, { lang: "en", width: manifest.width, height: manifest.height, base: `${base}/` });
+          s.volume = k === 2 ? 0.7 : 0; // only the big cat makes sounds
+          s.mount();
+          return {
+            skin: s,
+            setMood: (m) => { clearTimeout(s._flashTimer); s._setMood(m); },
+            pet: () => s.onPet(),
+            lookAt: (x, y) => s.onLook(x, y),
+            emit: (name, data = {}) => { s.onEvent(name, data); EVENTS[name]?.(s, data); },
+            doAction: (id) => s.onAction(id),
+          };
+        });
+      }
+      const els = [...document.querySelectorAll(".cat")];
+      const cats = skinId ? await pluginCats(els) : els.map((el) => createDrawnCat(el));
+      document.querySelector("#skin").value = skinId ?? "";
+      document.querySelector("#skin").addEventListener("change", (e) => {
+        location.search = e.target.value ? `?skin=${e.target.value}` : "";
+      });
+      const bar = document.querySelector("#actions");
+      for (const a of actions) {
+        const b = document.createElement("button");
+        b.textContent = a.label;
+        b.addEventListener("click", () => cats.forEach((c) => c.doAction(a.id)));
+        bar.append(b);
+      }
+      bar.hidden = !actions.length;
       for (const b of document.querySelectorAll("button[data-mood]")) {
         b.addEventListener("click", () => {
           document.querySelectorAll("button[data-mood]").forEach((x) => x.classList.toggle("on", x === b));
@@ -91,6 +162,11 @@
   <body>
     <header>
       <h1>Mie — cat lab</h1>
+      <select id="skin">
+        <option value="">Mie (built-in)</option>
+        <option value="mochi">Mochi</option>
+        <option value="ginger">Ginger</option>
+      </select>
       <button data-mood="idle" class="on">Idle</button>
       <button data-mood="alert">Alert</button>
       <button data-mood="sleep">Sleep</button>
@@ -115,6 +191,8 @@
       <button data-event="time" data-data='{"period":"morning"}'>morning</button>
       <button data-event="launcher" data-data='{"open":true}'>launcher open</button>
     </header>
+    <header id="actions" hidden><strong>Actions:</strong></header>
+    <div id="bubble" hidden></div>
     <div class="stage">
       <div class="scene light"><div class="cat big"></div></div>
       <div class="scene dark"><div class="cat"></div><div class="cat"></div></div>

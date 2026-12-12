@@ -3,6 +3,7 @@
 // The iframe never receives pointer events: dragging / petting stay in the host, which forwards
 // moods, petting and the mouse position as messages.
 import type { CatAction, CatHooks, CatView, Mood } from "./cat";
+import { audioVolume, onAudioVolume } from "../sound";
 
 export interface SkinInfo {
   id: string;
@@ -59,7 +60,14 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
     const m = e.data as Record<string, unknown>;
     switch (m.type) {
       case "hello":
-        post({ type: "init", lang: hooks.lang ?? "en", width: info.width, height: info.height });
+        post({
+          type: "init",
+          lang: hooks.lang ?? "en",
+          width: info.width,
+          height: info.height,
+          base: `/skins/${encodeURIComponent(info.id)}/`,
+        });
+        post({ type: "audio", volume: audioVolume() });
         post({ type: "mood", mood });
         break;
       case "ready":
@@ -94,6 +102,8 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
     }
   };
   window.addEventListener("message", onMessage);
+  // Skins play their own sound files inside the frame, at the app's volume (0 when sound is off).
+  const offVolume = onAudioVolume((volume) => post({ type: "audio", volume }));
 
   return {
     setMood(next) {
@@ -131,6 +141,7 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
     destroy() {
       window.clearTimeout(readyTimer);
       window.removeEventListener("message", onMessage);
+      offVolume();
       frame.remove();
     },
   };

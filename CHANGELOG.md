@@ -16,6 +16,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   protocol. Includes an SDK, docs (`docs/cat-skins.md`) and the example skin "Ginger".
 - Cat picker: click the logo in the launcher to switch cats (live previews) and play the current
   skin's actions; skins also play an action at random when idle.
+- Mochi, a new example skin: an anime-style chibi cat (sparkly eyes, pink bow, bell) with happy / star /
+  wink / teary / flustered faces, reactions to every event (petting her five times in a row makes her
+  shy) and six actions: wave, nya pose, wink, dance, spin, yawn & stretch.
+- Skin sounds: skins can play their own `.wav` / `.mp3` / `.ogg` files with
+  `this.sound("sounds/purr.wav", { volume })`, following the app's sound switch and volume. Mochi ships
+  five original sounds (pop, purr, boing, whoosh, sparkle) wired through an editable `SOUNDS` table.
+- `cat-lab.html` can preview plugin skins (`?skin=mochi`) with buttons for their actions.
+- Cat size setting (Settings → Cat, 60 %–160 %): scales the desktop cat of every skin live, keeping
+  its bottom edge in place; click-through, eye tracking and the speech bubble follow the new size.
 - Cat events: the cat reacts to being dragged, hovered and double-clicked, to Claude thinking / talking /
   using a tool / finishing / failing, to tasks being added or done, reminders, break reminders, the time
   of day (bigger pupils and a shorter sleep timer at night) and the launcher opening. Skins get matching
