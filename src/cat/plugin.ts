@@ -1,0 +1,137 @@
+// Host side of plugin skins: runs a skin from %APPDATA%\com.miecat.app\cats\<id>\ in a sandboxed iframe
+// served by the app's miecat:// protocol (see src-tauri/src/catskins.rs and cat-sdk/mie-cat-sdk.js).
+// The iframe never receives pointer events: dragging / petting stay in the host, which forwards
+// moods, petting and the mouse position as messages.
+import type { CatAction, CatHooks, CatView, Mood } from "./cat";
+
+export interface SkinInfo {
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: unknown;
+  width: number;
+  height: number;
+}
+
+/** Base URL of the miecat:// protocol (Windows/Android use http://<scheme>.localhost). */
+export const SKIN_BASE = /Windows|Android/i.test(navigator.userAgent) ? "http://miecat.localhost" : "miecat://localhost";
+
+const SOUNDS = new Set(["mew", "meow", "done", "reminder", "event"]);
+const READY_TIMEOUT_MS = 5000;
+
+export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: CatHooks = {}): CatView {
+  container.style.width = `${info.width}px`;
+  container.style.height = `${info.height}px`;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.setAttribute("title", info.name);
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.src = `${SKIN_BASE}/__frame/${encodeURIComponent(info.id)}`;
+  Object.assign(frame.style, {
+    border: "0",
+    width: "100%",
+    height: "100%",
+    background: "transparent",
+    colorScheme: "normal",
+    pointerEvents: "none",
+    display: "block",
+  });
+  container.replaceChildren(frame);
+
+  let mood: Mood = "idle";
+  let rest: Mood = "idle";
+  let happyTimer: number | undefined;
+  let hit: { x: number; y: number; w: number; h: number } | null = null;
+  let actions: CatAction[] = [];
+  let ready = false;
+  let lastSay = 0;
+
+  const post = (msg: Record<string, unknown>) => frame.contentWindow?.postMessage({ mie: 1, ...msg }, "*");
+
+  const readyTimer = window.setTimeout(() => {
+    if (!ready) hooks.onError?.(`Skin "${info.id}" did not start within ${READY_TIMEOUT_MS / 1000}s`, true);
+  }, READY_TIMEOUT_MS);
+
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== frame.contentWindow || !e.data || e.data.mie !== 1) return;
+    const m = e.data as Record<string, unknown>;
+    switch (m.type) {
+      case "hello":
+        post({ type: "init", lang: hooks.lang ?? "en", width: info.width, height: info.height });
+        post({ type: "mood", mood });
+        break;
+      case "ready":
+        ready = true;
+        window.clearTimeout(readyTimer);
+        actions = (Array.isArray(m.actions) ? m.actions : [])
+          .filter((a): a is CatAction => !!a && typeof a.id === "string" && typeof a.label === "string")
+          .slice(0, 12)
+          .map((a) => ({ id: a.id.slice(0, 40), label: a.label.slice(0, 40) }));
+        hooks.onReady?.(actions);
+        break;
+      case "hit": {
+        const r = m.rect as Record<string, unknown> | undefined;
+        const nums = r && ["x", "y", "w", "h"].every((k) => typeof r[k] === "number" && Number.isFinite(r[k]));
+        if (nums) hit = r as unknown as typeof hit;
+        break;
+      }
+      case "say": {
+        const now = Date.now();
+        if (typeof m.text === "string" && now - lastSay > 1000) {
+          lastSay = now;
+          hooks.say?.(m.text.slice(0, 120), typeof m.ms === "number" ? Math.min(Math.max(m.ms, 500), 10000) : 3000);
+        }
+        break;
+      }
+      case "sound":
+        if (typeof m.name === "string" && SOUNDS.has(m.name)) hooks.sound?.(m.name);
+        break;
+      case "error":
+        hooks.onError?.(String(m.message ?? "error").slice(0, 300), !ready);
+        break;
+    }
+  };
+  window.addEventListener("message", onMessage);
+
+  return {
+    setMood(next) {
+      window.clearTimeout(happyTimer);
+      if (next !== "happy") rest = next;
+      mood = next;
+      post({ type: "mood", mood: next });
+    },
+    getMood: () => mood,
+    pet() {
+      if (mood === "alert") return;
+      window.clearTimeout(happyTimer);
+      if (mood !== "happy") rest = mood === "sleep" ? "idle" : mood;
+      mood = "happy";
+      post({ type: "pet" });
+      happyTimer = window.setTimeout(() => (mood = rest), 1600);
+    },
+    lookAt(x, y) {
+      if (x === null || y === undefined) return post({ type: "look", x: null, y: null });
+      const r = frame.getBoundingClientRect();
+      post({ type: "look", x: x - r.left, y: y - r.top });
+    },
+    hitBox() {
+      if (!hit) return null;
+      const r = frame.getBoundingClientRect();
+      return new DOMRect(r.left + hit.x, r.top + hit.y, hit.w, hit.h);
+    },
+    actions: () => actions,
+    emit(name, data = {}) {
+      post({ type: "event", name, data });
+    },
+    doAction(id) {
+      if (actions.some((a) => a.id === id)) post({ type: "action", id });
+    },
+    destroy() {
+      window.clearTimeout(readyTimer);
+      window.removeEventListener("message", onMessage);
+      frame.remove();
+    },
+  };
+}

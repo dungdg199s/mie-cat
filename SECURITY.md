@@ -53,10 +53,23 @@ bridge are always treated as coming from Claude, so they still require approval 
 ### Webview hardening
 
 - Strict Content Security Policy in production (`src-tauri/tauri.conf.json`): scripts only from the app
-  bundle, no remote content, no frames, no form posts.
+  bundle, no remote content, frames only from the `miecat://` skin protocol, no form posts.
 - Minimal Tauri capabilities (`src-tauri/capabilities/default.json`): listen to app events and drag the
   cat window. No file-system, shell or opener permissions are granted to the webview.
 - Text from Claude, tool results and history is escaped or inserted as text — never as raw HTML.
+
+### Cat skins (plugins)
+
+Skins from `%APPDATA%\com.miecat.app\cats\` are third-party code, so they are isolated:
+
+- Each skin runs in an `<iframe sandbox="allow-scripts">` (opaque origin): no access to the app's
+  window, Tauri IPC, cookies or storage of the app.
+- The skin page's Content Security Policy only allows resources from the `miecat://` protocol and blocks
+  every network request, form and navigation.
+- The protocol only serves files inside the skin's own folder (no `..`, absolute paths or links pointing
+  outside it).
+- A skin can only ask the app to show a short speech bubble, play one of the built-in sounds and report
+  its clickable area — all validated and rate-limited by the host (`src/cat/plugin.ts`).
 
 ## Known limitations
 
@@ -67,6 +80,8 @@ bridge are always treated as coming from Claude, so they still require approval 
   could try to make Claude include your data (for example task titles) in a request.
 - **Plain-text local data.** Tasks, events, schedules and chat history (`history.json` includes the text of
   your questions) are stored unencrypted in `%APPDATA%\com.miecat.app\`.
+- **Skins can still annoy.** A skin can draw anything in its 220 × 200 area, use CPU with heavy
+  animations, or show silly speech bubbles. Only install skins you trust; remove a folder to uninstall.
 - **Windows only.** Other platforms are not tested.
 
 ## Supported versions

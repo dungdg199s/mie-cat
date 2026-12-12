@@ -12,22 +12,30 @@ body {
 
 #cat {
   position: absolute;
-  /* Canvas gốc 280x200, nhưng hình mèo chỉ chiếm ~38% x 40% ở giữa-dưới.
-     Phóng canvas lên để mèo cao ~110px và đặt chân mèo sát đáy cửa sổ. */
-  bottom: -36px;
+  /* Mèo vẽ (viewBox 200x170): chân mèo sát đáy cửa sổ, chừa phía trên cho bong bóng. */
+  bottom: 0;
   left: 50%;
+  transform: translateX(-50%);
+  width: 190px;
+  height: 162px;
+  cursor: grab;
+}
+
+/* Mèo Lottie cổ điển: canvas 280x200 nhưng hình mèo chỉ chiếm ~38% x 40% ở giữa-dưới,
+   nên phóng to canvas và đẩy xuống để mèo cao ~110px và chạm đáy. */
+#cat.skin-classic {
+  bottom: -36px;
   transform: translateX(-56%);
   width: 285px;
   height: 204px;
-  cursor: grab;
 }
 
 #cat:active {
   cursor: grabbing;
 }
 
-/* Tới giờ nhắc: mèo nhún nhảy cho bạn chú ý. */
-#cat.alert {
+/* Mèo Lottie: tới giờ nhắc thì nhún nhảy (mèo vẽ có hoạt ảnh riêng trong cat.css). */
+#cat.skin-classic.alert {
   animation: hop 0.6s ease-in-out infinite;
 }
 

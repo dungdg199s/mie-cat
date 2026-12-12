@@ -127,6 +127,16 @@ svg.cat {
   justify-content: center;
 }
 
+button.logo {
+  padding: 0;
+  cursor: pointer;
+}
+
+button.logo:hover {
+  border-color: var(--accent);
+  transform: rotate(-6deg);
+}
+
 .logo svg {
   width: 24px;
   height: 24px;
@@ -1386,4 +1396,86 @@ kbd {
 
 .send.stop {
   background: var(--fg);
+}
+
+/* Cat picker */
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  padding: 0 6px 6px;
+}
+
+.skin-grid:focus {
+  outline: none;
+}
+
+.skin-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.skin-tile.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.skin-preview {
+  position: relative;
+  height: 170px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--side);
+}
+
+.cat-stage {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 190px;
+  height: 162px;
+}
+
+.cat-stage.skin-classic {
+  bottom: -36px;
+  transform: translateX(-56%);
+  width: 285px;
+  height: 204px;
+}
+
+.skin-name {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.skin-tile .use {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+.skin-tile .use:disabled {
+  cursor: default;
+  color: var(--accent);
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+}
+
+.skin-actions {
+  padding: 0 6px 4px;
+}
+
+.inline.wrap {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pad {
+  padding: 4px 10px;
 }

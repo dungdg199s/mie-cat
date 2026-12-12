@@ -23,6 +23,8 @@ pub struct Settings {
     pub autostart: bool,
     /// Ngôn ngữ giao diện + system prompt: "en" (mặc định), "vi", "zh", "ja".
     pub language: String,
+    /// Kiểu mèo: "mie" (vẽ tay, mặc định) hoặc "classic" (Lottie).
+    pub cat_skin: String,
 }
 
 impl Default for Settings {
@@ -33,6 +35,7 @@ impl Default for Settings {
             break_min: 45,
             autostart: false,
             language: "en".into(),
+            cat_skin: "mie".into(),
         }
     }
 }
@@ -75,6 +78,15 @@ pub fn set_settings(
     let mut s = settings;
     s.volume = s.volume.clamp(0.0, 1.0);
     s.language = crate::i18n::normalize(&s.language).into();
+    // "mie", "classic" hoặc id của một skin plugin (chữ thường, số, - _).
+    let id_ok = !s.cat_skin.is_empty()
+        && s.cat_skin.len() <= 40
+        && s.cat_skin
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if !id_ok {
+        s.cat_skin = "mie".into();
+    }
     let lang_changed = store.get().language != s.language;
     // Tự khởi động: đăng ký / gỡ với Windows.
     let launcher = app.autolaunch();

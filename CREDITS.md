@@ -1,6 +1,16 @@
 # Credits
 
-## Cat animation
+## Mie, the drawn cat (default)
+
+`src/cat/cat.ts` + `src/cat/cat.css` — original artwork made for this project (SVG shapes animated with
+CSS), released under the project's MIT license.
+
+## Ginger, the example skin
+
+`src-tauri/cat-sdk/ginger/` — original artwork made for this project, MIT license. Copy it freely to
+start your own skin.
+
+## Classic cat animation (optional skin)
 
 - **File:** `src/assets/cats/black-cat.json`
 - **Source:** "Loader cat" by Diane Picchiottino on LottieFiles —

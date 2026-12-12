@@ -1,5 +1,6 @@
 mod approval;
 mod bridge;
+mod catskins;
 mod claude;
 mod events;
 mod history;
@@ -55,6 +56,16 @@ fn js_log(msg: String) {
 const MAIN: &str = "main";
 const LAUNCHER: &str = "launcher";
 
+/// Gửi một sự kiện cho con mèo (cửa sổ "main"): skin nào cũng nhận được qua `CatView.emit`.
+/// Tên: chat, taskAdded, taskDone, launcher (sự kiện chuột / giờ do chính cửa sổ mèo tạo).
+pub(crate) fn cat_event(app: &AppHandle, name: &str, data: serde_json::Value) {
+    let _ = app.emit_to(
+        MAIN,
+        "cat-event",
+        serde_json::json!({ "name": name, "data": data }),
+    );
+}
+
 // ---------- Launcher (Ctrl + Shift + Space) ----------
 
 /// Hiện launcher giữa màn hình đang có con trỏ chuột, hơi lệch lên trên như Spotlight.
@@ -77,6 +88,7 @@ fn show_launcher(app: &AppHandle, view: &str) {
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
     }
+    let was_visible = win.is_visible().unwrap_or(false);
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit_to(
@@ -84,12 +96,18 @@ fn show_launcher(app: &AppHandle, view: &str) {
         "launcher-shown",
         serde_json::json!({ "view": view }),
     );
+    if !was_visible {
+        cat_event(app, "launcher", serde_json::json!({ "open": true }));
+    }
 }
 
 #[tauri::command]
 fn hide_launcher(app: AppHandle) {
-    if let Some(w) = app.get_webview_window(LAUNCHER) {
+    if let Some(w) = app.get_webview_window(LAUNCHER)
+        && w.is_visible().unwrap_or(false)
+    {
         let _ = w.hide();
+        cat_event(&app, "launcher", serde_json::json!({ "open": false }));
     }
 }
 
@@ -125,6 +143,8 @@ fn place_bottom_right(win: &WebviewWindow) -> tauri::Result<()> {
 fn spawn_click_through_loop(app: AppHandle) {
     thread::spawn(move || {
         let mut ignoring: Option<bool> = None;
+        // Vị trí con trỏ gửi lần trước (logical px so với cửa sổ mèo), để mắt mèo nhìn theo.
+        let mut last_sent: Option<(f64, f64)> = None;
         loop {
             thread::sleep(Duration::from_millis(40));
             let Some(win) = app.get_webview_window(MAIN) else {
@@ -140,13 +160,17 @@ fn spawn_click_through_loop(app: AppHandle) {
             ) else {
                 continue;
             };
+            let lx = (cursor.x - pos.x as f64) / scale;
+            let ly = (cursor.y - pos.y as f64) / scale;
+            // Chỉ gửi khi chuột thật sự di chuyển (> 3 px) để không tốn IPC.
+            let moved = last_sent.is_none_or(|(x, y)| (x - lx).abs() > 3.0 || (y - ly).abs() > 3.0);
+            if moved {
+                last_sent = Some((lx, ly));
+                let _ = app.emit_to(MAIN, "cursor", serde_json::json!({ "x": lx, "y": ly }));
+            }
             let hit = *app.state::<CatState>().hit.lock().unwrap();
             let over_cat = match hit {
-                Some(r) => {
-                    let lx = (cursor.x - pos.x as f64) / scale;
-                    let ly = (cursor.y - pos.y as f64) / scale;
-                    lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h
-                }
+                Some(r) => lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h,
                 // Chưa biết vùng mèo thì cứ cho bấm để không "mất" con mèo.
                 None => true,
             };
@@ -288,6 +312,10 @@ pub fn run() {
                 })
                 .build(),
         )
+        // Skin mèo dạng plugin: http://miecat.localhost/... (xem catskins.rs)
+        .register_uri_scheme_protocol(catskins::SCHEME, |ctx, request| {
+            catskins::handle_protocol(ctx.app_handle(), &request)
+        })
         .manage(CatState::default())
         .manage(approval::Approvals::default())
         .invoke_handler(tauri::generate_handler![
@@ -321,6 +349,9 @@ pub fn run() {
             approval::resolve_approval,
             settings::get_settings,
             settings::set_settings,
+            catskins::list_cat_skins,
+            catskins::open_cats_dir,
+            catskins::cat_action,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)
@@ -334,6 +365,7 @@ pub fn run() {
                 data_dir.join("settings.json"),
             ));
             settings::sync_autostart(app.handle());
+            catskins::install_examples(app.handle());
             let bridge = bridge::start(app.handle().clone())?;
             app.manage(claude::setup(&data_dir, &bridge)?);
 
@@ -350,8 +382,10 @@ pub fn run() {
             launcher.on_window_event(move |event| {
                 if let WindowEvent::Focused(false) = event
                     && let Some(w) = handle.get_webview_window(LAUNCHER)
+                    && w.is_visible().unwrap_or(false)
                 {
                     let _ = w.hide();
+                    cat_event(&handle, "launcher", serde_json::json!({ "open": false }));
                 }
             });
 

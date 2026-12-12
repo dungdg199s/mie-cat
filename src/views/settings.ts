@@ -1,5 +1,5 @@
 // Công cụ "Cài đặt": ngôn ngữ, âm thanh, nhắc nghỉ, khởi động cùng Windows, Claude Code.
-import { chatApi, settingsApi, type Settings } from "../api";
+import { chatApi, settingsApi, windowApi, type Settings } from "../api";
 import { getLang, LANGS, t } from "../i18n";
 import { play } from "../sound";
 import { h, switchEl, toast } from "../ui";
@@ -35,6 +35,8 @@ export function render() {
   // Đổi ngôn ngữ: Rust lưu và báo "settings-changed" → mọi cửa sổ tự tải lại.
   langSel.addEventListener("change", () => save({ language: langSel.value }));
 
+  const skinBtn = h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("cats") }, t("changeCat"));
+
   const volume = h("input.range", {
     type: "range", min: "0", max: "100", step: "5", value: String(Math.round(s.volume * 100)),
     "aria-label": t("volume"), disabled: !s.sound,
@@ -48,6 +50,7 @@ export function render() {
 
   bodyEl.replaceChildren(
     section(t("secLanguage"), setRow(t("langLabel"), t("langHint"), langSel)),
+    section(t("secCat"), setRow(t("catSkin"), t("catSkinHint"), skinBtn)),
     section(
       t("secSound"),
       setRow(t("soundOn"), t("soundHint"), switchEl(s.sound, t("soundOn"), (on) => save({ sound: on }))),

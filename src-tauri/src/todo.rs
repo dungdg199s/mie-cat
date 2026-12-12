@@ -124,16 +124,22 @@ pub fn add_task(app: AppHandle, text: String, due: Option<i64>) -> Result<Task, 
         tasks.push(task.clone());
         task
     }))
+    .inspect(|t| crate::cat_event(&app, "taskAdded", serde_json::json!({ "text": t.text })))
 }
 
 #[tauri::command]
 pub fn set_task_done(app: AppHandle, id: u64, done: bool) {
-    mutate(&app, |tasks| {
-        if let Some(t) = tasks.iter_mut().find(|t| t.id == id) {
+    let finished = mutate(&app, |tasks| {
+        tasks.iter_mut().find(|t| t.id == id).and_then(|t| {
+            let newly = done && !t.done;
             t.done = done;
             t.done_at = done.then(now_ms);
-        }
+            newly.then(|| t.text.clone())
+        })
     });
+    if let Some(text) = finished {
+        crate::cat_event(&app, "taskDone", serde_json::json!({ "text": text }));
+    }
 }
 
 #[tauri::command]

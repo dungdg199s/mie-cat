@@ -16,6 +16,10 @@ Thanks for helping! Bug reports, translations, new tools and UI polish are all w
 
    Frontend logs and JS errors from the cat window are printed to this terminal with a `[web]` prefix.
 
+To work on the cat's look, open `http://localhost:1420/cat-lab.html` while `npm run dev` (or
+`npm run tauri dev`) is running: it shows the drawn cat in every mood, with buttons and mouse tracking.
+Shapes are in `src/cat/cat.ts`, colors and animations in `src/cat/cat.css`.
+
 You can also preview the launcher UI in a normal browser at `http://localhost:1420/launcher.html` while
 `npm run dev` is running — `src/api.ts` switches to mock data when Tauri is not available.
 
@@ -44,6 +48,13 @@ CI runs the same checks on Windows.
   Tauri capabilities or the CSP without a good reason. See [SECURITY.md](SECURITY.md).
 - **Assets.** Only add assets with a license that allows redistribution, and credit them in
   [CREDITS.md](CREDITS.md).
+
+## Cat skins
+
+Skins are documented in [docs/cat-skins.md](docs/cat-skins.md). The SDK lives in
+`src-tauri/cat-sdk/mie-cat-sdk.js` and the example in `src-tauri/cat-sdk/ginger/`; both are embedded
+in the app and the example is copied to the skins folder on first run. If you change the message
+protocol, update the SDK, `src/cat/plugin.ts` and the docs together.
 
 ## Adding a language
 

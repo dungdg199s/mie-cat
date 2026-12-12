@@ -12,7 +12,13 @@ Built with **Tauri 2 + TypeScript**. Interface available in **English**, **Tiế
 ## Features
 
 - **A cat on your desktop** — transparent, always on top, click-through everywhere except the cat itself.
-  Drag it anywhere, pet it, and it meows (sounds can be turned off).
+  Mie breathes, blinks, twitches its ears, **follows your mouse with its eyes**, purrs with hearts when you
+  pet it, hops with a "!" when something is due, and naps (Zzz) when nobody has been around for a while.
+  Drag it anywhere.
+- **Cat skins you can mod** — click the cat logo in the launcher to pick a cat. Besides Mie and the
+  original Lottie cat, skins are plain JavaScript classes (`class MyCat extends MieCat`) in a folder:
+  draw your own cat, handle its moods and add **custom actions** (Ginger, the bundled example, can
+  stretch, chase its tail and wave). Skins run in a sandbox. See [docs/cat-skins.md](docs/cat-skins.md).
 - **Spotlight-style launcher** — press **Ctrl + Shift + Space** anywhere. One search box for commands,
   tasks, events, schedules and the history of everything Mie has done. Type a URL to open it, a path to
   open it in VS Code, or a sentence with a time to add it as a task right away.
@@ -111,6 +117,7 @@ Everything is stored locally in `%APPDATA%\com.miecat.app\`:
 | `runs.json` | Last 200 schedule runs |
 | `history.json` | Last 500 actions, **including the text of your chat questions** |
 | `settings.json` | Settings |
+| `cats\` | Cat skins (`<id>\manifest.json` + `cat.js`), plus a README on making your own |
 | `claude\` | Claude Code working folder: `CLAUDE.md`, `mcp.json` (contains the per-launch bridge token), current session id |
 
 Mie itself sends nothing over the network. Chat messages are processed by Claude Code under your own
@@ -131,7 +138,12 @@ See [SECURITY.md](SECURITY.md) for the security model.
 | `src-tauri/src/mcp.rs`, `bridge.rs` | `--mcp` stdio server and the local TCP bridge back to the app |
 | `src-tauri/src/i18n.rs`, `prompts/` | Rust-side translations and per-language system prompts |
 | `src-tauri/src/history.rs`, `settings.rs`, `store.rs` | History, settings, shared JSON store |
-| `index.html`, `src/main.ts` | The cat: animation, dragging, speech bubble, alerts, sounds |
+| `index.html`, `src/main.ts` | The cat window: dragging, speech bubble, alerts, napping, sounds |
+| `src/cat/` | Cat skins: the drawn cat (SVG + CSS moods), the classic Lottie cat, and the host for plugin skins |
+| `src/views/cats.ts` | Cat picker (click the logo) with live previews and skin actions |
+| `src-tauri/src/catskins.rs` | Plugin skins: `miecat://` protocol, skin list, example install |
+| `src-tauri/cat-sdk/` | Skin SDK (`MieCat` base class) and the Ginger example skin |
+| `cat-lab.html` | Dev-only page to preview the cat's moods (`npm run dev` → `/cat-lab.html`) |
 | `launcher.html`, `src/launcher.ts` | Launcher: search, chat, navigation |
 | `src/views/*.ts` | Tools: to-do, events, schedules, settings |
 | `src/i18n.ts` | UI translations (en, vi, zh, ja) |
@@ -147,7 +159,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Ideas for what's next are in [task.md](t
 
 ## Credits
 
-Cat animation and sounds are by other authors under free licenses — see [CREDITS.md](CREDITS.md).
+Mie (the drawn cat) and the app icon were made for this project. The classic cat animation and the
+sounds are by other authors under free licenses — see [CREDITS.md](CREDITS.md).
 
 ## License
 

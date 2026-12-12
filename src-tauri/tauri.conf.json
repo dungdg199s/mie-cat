@@ -59,7 +59,7 @@
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'",
-        "frame-src": "'none'"
+        "frame-src": "http://miecat.localhost miecat:"
       },
       "devCsp": null,
       "freezePrototype": true
