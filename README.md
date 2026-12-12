@@ -17,8 +17,9 @@ Built with **Tauri 2 + TypeScript**. Interface available in **English**, **Tiế
   Drag it anywhere.
 - **Cat skins you can mod** — click the cat logo in the launcher to pick a cat. Besides Mie and the
   original Lottie cat, skins are plain JavaScript classes (`class MyCat extends MieCat`) in a folder:
-  draw your own cat, handle its moods and add **custom actions** (Ginger, the bundled example, can
-  stretch, chase its tail and wave). Skins run in a sandbox. See [docs/cat-skins.md](docs/cat-skins.md).
+  draw your own cat, handle its moods and add **custom actions** (two examples are bundled:
+  Ginger, an orange tabby, and Mochi, an anime-style chibi cat with sparkly eyes, a dozen expressions
+  and actions like wave, nya pose, wink, dance, spin and yawn). Skins run in a sandbox. See [docs/cat-skins.md](docs/cat-skins.md).
 - **Spotlight-style launcher** — press **Ctrl + Shift + Space** anywhere. One search box for commands,
   tasks, events, schedules and the history of everything Mie has done. Type a URL to open it, a path to
   open it in VS Code, or a sentence with a time to add it as a task right away.
@@ -142,7 +143,7 @@ See [SECURITY.md](SECURITY.md) for the security model.
 | `src/cat/` | Cat skins: the drawn cat (SVG + CSS moods), the classic Lottie cat, and the host for plugin skins |
 | `src/views/cats.ts` | Cat picker (click the logo) with live previews and skin actions |
 | `src-tauri/src/catskins.rs` | Plugin skins: `miecat://` protocol, skin list, example install |
-| `src-tauri/cat-sdk/` | Skin SDK (`MieCat` base class) and the Ginger example skin |
+| `src-tauri/cat-sdk/` | Skin SDK (`MieCat` base class) and the Ginger and Mochi example skins |
 | `cat-lab.html` | Dev-only page to preview the cat's moods (`npm run dev` → `/cat-lab.html`) |
 | `launcher.html`, `src/launcher.ts` | Launcher: search, chat, navigation |
 | `src/views/*.ts` | Tools: to-do, events, schedules, settings |

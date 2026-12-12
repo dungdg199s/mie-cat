@@ -5,10 +5,11 @@
 `src/cat/cat.ts` + `src/cat/cat.css` — original artwork made for this project (SVG shapes animated with
 CSS), released under the project's MIT license.
 
-## Ginger, the example skin
+## Ginger and Mochi, the example skins
 
-`src-tauri/cat-sdk/ginger/` — original artwork made for this project, MIT license. Copy it freely to
-start your own skin.
+`src-tauri/cat-sdk/ginger/` and `src-tauri/cat-sdk/mochi/` — original artwork made for this project,
+MIT license. Copy them freely to start your own skin. Mochi's sounds (`mochi/sounds/*.wav`) were
+synthesised for this project and are also MIT.
 
 ## Classic cat animation (optional skin)
 

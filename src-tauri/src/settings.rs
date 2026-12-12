@@ -25,6 +25,20 @@ pub struct Settings {
     pub language: String,
     /// Kiểu mèo: "mie" (vẽ tay, mặc định) hoặc "classic" (Lottie).
     pub cat_skin: String,
+    /// Hệ số phóng to / thu nhỏ con mèo (mọi skin): 1.0 = cỡ gốc 220x210.
+    pub cat_scale: f32,
+}
+
+pub const CAT_SCALE_MIN: f32 = 0.6;
+pub const CAT_SCALE_MAX: f32 = 1.6;
+
+/// Giữ hệ số trong khoảng cho phép; giá trị hỏng (NaN, vô cực) thì về 1.0.
+pub fn clamp_cat_scale(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(CAT_SCALE_MIN, CAT_SCALE_MAX)
+    } else {
+        1.0
+    }
 }
 
 impl Default for Settings {
@@ -36,6 +50,7 @@ impl Default for Settings {
             autostart: false,
             language: "en".into(),
             cat_skin: "mie".into(),
+            cat_scale: 1.0,
         }
     }
 }
@@ -53,6 +68,7 @@ impl SettingsStore {
             .unwrap_or_default();
         data.language = crate::i18n::normalize(&data.language).into();
         crate::i18n::set(&data.language);
+        data.cat_scale = clamp_cat_scale(data.cat_scale);
         Self {
             data: Mutex::new(data),
             path,
@@ -87,7 +103,10 @@ pub fn set_settings(
     if !id_ok {
         s.cat_skin = "mie".into();
     }
-    let lang_changed = store.get().language != s.language;
+    s.cat_scale = clamp_cat_scale(s.cat_scale);
+    let old = store.get();
+    let lang_changed = old.language != s.language;
+    let scale_changed = old.cat_scale != s.cat_scale;
     // Tự khởi động: đăng ký / gỡ với Windows.
     let launcher = app.autolaunch();
     let result = if s.autostart {
@@ -113,6 +132,9 @@ pub fn set_settings(
         crate::i18n::set(&s.language);
         crate::rebuild_tray_menu(&app);
     }
+    if scale_changed {
+        crate::apply_cat_scale(&app, s.cat_scale);
+    }
     let _ = app.emit("settings-changed", &s);
     Ok(s)
 }
@@ -122,4 +144,25 @@ pub fn sync_autostart(app: &AppHandle) {
     let enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let store = app.state::<SettingsStore>();
     store.data.lock().unwrap().autostart = enabled;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cat_scale_is_clamped() {
+        assert_eq!(clamp_cat_scale(1.0), 1.0);
+        assert_eq!(clamp_cat_scale(0.1), CAT_SCALE_MIN);
+        assert_eq!(clamp_cat_scale(9.0), CAT_SCALE_MAX);
+        assert_eq!(clamp_cat_scale(f32::NAN), 1.0);
+        assert_eq!(clamp_cat_scale(f32::INFINITY), 1.0);
+    }
+
+    #[test]
+    fn old_settings_file_gets_default_scale() {
+        let s: Settings = serde_json::from_str(r#"{"sound":false,"catSkin":"classic"}"#).unwrap();
+        assert_eq!(s.cat_scale, 1.0);
+        assert_eq!(s.cat_skin, "classic");
+    }
 }

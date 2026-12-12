@@ -1,0 +1,14 @@
+{
+  "name": "Mochi",
+  "author": "Mie Cat",
+  "version": "1.0.0",
+  "description": {
+    "en": "An anime-style chibi cat with sparkly eyes and a pink bow. Lots of reactions — pet her many times!",
+    "vi": "Mèo chibi phong cách anime, mắt long lanh, đeo nơ hồng. Rất nhiều biểu cảm — thử vuốt ve nhiều lần xem!",
+    "zh": "动漫风格的Q版猫咪，闪亮大眼睛，戴着粉色蝴蝶结。反应超多——多摸摸她试试！",
+    "ja": "キラキラおめめとピンクのリボンのアニメ風ちびねこ。リアクションいっぱい——何回もなでてみてね！"
+  },
+  "entry": "cat.js",
+  "width": 190,
+  "height": 190
+}

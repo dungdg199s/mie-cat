@@ -313,6 +313,9 @@ const en = {
   secCat: "Cat",
   catSkin: "Look",
   catSkinHint: "Built-in cats or skins you install (also: click the logo in the sidebar)",
+  catSize: "Cat size",
+  catSizeHint: "Make the desktop cat bigger or smaller (every look)",
+  catSizeReset: "Reset",
   skinMie: "Mie (drawn)",
   skinClassic: "Classic (Lottie)",
   secLanguage: "Language",
@@ -651,6 +654,9 @@ const vi: Dict = {
   secCat: "Mèo",
   catSkin: "Kiểu mèo",
   catSkinHint: "Mèo có sẵn hoặc skin bạn cài thêm (hoặc bấm logo trên sidebar)",
+  catSize: "Cỡ mèo",
+  catSizeHint: "Phóng to hoặc thu nhỏ mèo trên màn hình (mọi kiểu mèo)",
+  catSizeReset: "Mặc định",
   skinMie: "Mie (vẽ tay)",
   skinClassic: "Cổ điển (Lottie)",
   secLanguage: "Ngôn ngữ",
@@ -985,6 +991,9 @@ const zh: Dict = {
   secCat: "小猫",
   catSkin: "外观",
   catSkinHint: "内置小猫或你安装的皮肤(也可点击侧边栏的标志)",
+  catSize: "小猫大小",
+  catSizeHint: "放大或缩小桌面上的小猫(适用于所有外观)",
+  catSizeReset: "重置",
   skinMie: "Mie(手绘)",
   skinClassic: "经典(Lottie)",
   secLanguage: "语言",
@@ -1319,6 +1328,9 @@ const ja: Dict = {
   secCat: "猫",
   catSkin: "見た目",
   catSkinHint: "内蔵の猫やインストールしたスキン(サイドバーのロゴからも)",
+  catSize: "猫のサイズ",
+  catSizeHint: "デスクトップの猫を大きく・小さくします(すべての見た目に適用)",
+  catSizeReset: "リセット",
   skinMie: "Mie(手描き)",
   skinClassic: "クラシック(Lottie)",
   secLanguage: "言語",
@@ -1363,7 +1375,7 @@ const DICTS: Record<Lang, Dict> = { en, vi, zh, ja };
 
 const isLang = (x: unknown): x is Lang => x === "en" || x === "vi" || x === "zh" || x === "ja";
 let lang: Lang = (() => {
-  const saved = typeof localStorage?.getItem === "function" ? localStorage.getItem("mie.lang") : null;
+  const saved = typeof localStorage !== "undefined" && typeof localStorage.getItem === "function" ? localStorage.getItem("mie.lang") : null;
   return isLang(saved) ? saved : "en";
 })();
 

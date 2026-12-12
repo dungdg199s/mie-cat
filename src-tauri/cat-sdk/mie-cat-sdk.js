@@ -7,6 +7,9 @@
 const send = (msg) => parent.postMessage({ mie: 1, ...msg }, "*");
 
 const SOUNDS = ["mew", "meow", "done", "reminder", "event"];
+/** Sound files a skin may play from its own folder: a relative path such as "sounds/purr.wav". */
+const SOUND_FILE = /^(?!.*\.\.)(?!\/)[\w\-./]+\.(wav|mp3|ogg)$/i;
+const MAX_VOICES = 4;
 const MOODS = ["idle", "happy", "alert", "sleep"];
 
 export class MieCat {
@@ -19,11 +22,15 @@ export class MieCat {
 
   /**
    * @param {HTMLElement} root  Element to draw into (fills the frame).
-   * @param {{ lang: string, width: number, height: number }} ctx
+   * @param {{ lang: string, width: number, height: number, base?: string }} ctx
    */
   constructor(root, ctx) {
     this.root = root;
     this.ctx = ctx;
+    /** App volume for the skin's own sounds (0–1, 0 when sound is off in Settings). */
+    this.volume = 0;
+    this._audio = new Map();
+    this._voices = new Set();
     /** @type {"idle" | "happy" | "alert" | "sleep"} */
     this.mood = "idle";
     /** @type {"morning" | "noon" | "afternoon" | "evening" | "night" | null} */
@@ -117,9 +124,39 @@ export class MieCat {
     send({ type: "say", text: String(text).slice(0, 120), ms: Math.min(Math.max(ms, 500), 10000) });
   }
 
-  /** Play one of Mie's sounds: "mew" | "meow" | "done" | "reminder" | "event". */
-  sound(name) {
-    if (SOUNDS.includes(name)) send({ type: "sound", name });
+  /**
+   * Play a sound. Either one of Mie's sounds ("mew" | "meow" | "done" | "reminder" | "event"), or a
+   * file from the skin's own folder ("sounds/purr.wav"; .wav, .mp3 or .ogg). Files follow the app's
+   * sound setting and volume; `opts.volume` (0–1) makes this sound quieter.
+   */
+  sound(name, opts = {}) {
+    if (SOUNDS.includes(name)) return send({ type: "sound", name });
+    if (!SOUND_FILE.test(String(name))) return send({ type: "error", message: `Bad sound name: ${name}` });
+    const vol = this.volume * Math.min(1, Math.max(0, opts.volume ?? 1));
+    if (vol <= 0 || this._voices.size >= MAX_VOICES) return;
+    let proto = this._audio.get(name);
+    if (!proto) {
+      proto = new Audio(new URL(name, new URL(this.ctx.base ?? "./", location.href)).href);
+      proto.preload = "auto";
+      this._audio.set(name, proto);
+    }
+    const a = proto.cloneNode();
+    a.volume = vol;
+    this._voices.add(a);
+    const done = () => this._voices.delete(a);
+    a.addEventListener("ended", done);
+    a.addEventListener("error", done);
+    a.play().catch(done);
+  }
+
+  /** Load sound files ahead of time so the first play has no delay. */
+  preload(...names) {
+    for (const n of names) {
+      if (!SOUND_FILE.test(String(n)) || this._audio.has(n)) continue;
+      const a = new Audio(new URL(n, new URL(this.ctx.base ?? "./", location.href)).href);
+      a.preload = "auto";
+      this._audio.set(n, a);
+    }
   }
 
   /** Switch to `mood` for `ms` milliseconds, then go back to the previous mood. */
@@ -151,6 +188,7 @@ export class MieCat {
 }
 
 let cat = null;
+let pendingVolume = null;
 
 function dispatch(c, name, d) {
   c.onEvent(name, d);
@@ -190,12 +228,24 @@ export function boot(SkinClass) {
     const m = e.data;
     try {
       if (m.type === "init" && !cat) {
-        cat = new SkinClass(document.getElementById("root"), { lang: m.lang, width: m.width, height: m.height });
+        cat = new SkinClass(document.getElementById("root"), {
+          lang: m.lang,
+          width: m.width,
+          height: m.height,
+          base: typeof m.base === "string" ? m.base : "./",
+        });
+        if (pendingVolume !== null) cat.volume = pendingVolume;
         cat.mount();
         const actions = Object.entries(SkinClass.actions ?? {}).map(([id, label]) => ({ id, label: cat.text(label) }));
         send({ type: "ready", actions });
         report(cat);
         setInterval(() => report(cat), 500);
+        return;
+      }
+      if (m.type === "audio") {
+        const v = Math.min(1, Math.max(0, Number(m.volume) || 0));
+        if (cat) cat.volume = v;
+        else pendingVolume = v;
         return;
       }
       if (!cat) return;

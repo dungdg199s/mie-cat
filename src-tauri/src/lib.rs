@@ -18,7 +18,10 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent};
+use tauri::webview::PageLoadEvent;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
+};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// `mie-cat.exe --mcp`: chạy MCP server cho Claude CLI thay vì mở app.
@@ -36,9 +39,55 @@ struct HitRect {
     h: f64,
 }
 
-#[derive(Default)]
 struct CatState {
     hit: Mutex<Option<HitRect>>,
+    /// Hệ số phóng to của con mèo (cài đặt "Cỡ mèo"). Cả cửa sổ lẫn WebView được phóng theo hệ số
+    /// này (WebView zoom), nên trang web luôn thấy khung 220x210 CSS px; vùng bấm (CSS px) và toạ độ
+    /// chuột (logical px) được quy đổi ở đây.
+    zoom: Mutex<f64>,
+}
+
+impl Default for CatState {
+    fn default() -> Self {
+        Self {
+            hit: Mutex::new(None),
+            zoom: Mutex::new(1.0),
+        }
+    }
+}
+
+/// Kích thước gốc của cửa sổ mèo (logical px, khớp `tauri.conf.json`).
+const CAT_BASE_W: f64 = 220.0;
+const CAT_BASE_H: f64 = 210.0;
+
+/// Đổi cỡ mèo: phóng cửa sổ + WebView theo `scale`, giữ nguyên mép dưới và tâm ngang của mèo.
+pub(crate) fn apply_cat_scale(app: &AppHandle, scale: f32) {
+    let zoom = f64::from(settings::clamp_cat_scale(scale));
+    *app.state::<CatState>().zoom.lock().unwrap() = zoom;
+    let Some(win) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let _ = win.set_zoom(zoom);
+    let (Ok(pos), Ok(size), Ok(sf)) = (win.outer_position(), win.outer_size(), win.scale_factor())
+    else {
+        return;
+    };
+    let new_w = (CAT_BASE_W * zoom * sf).round() as i32;
+    let new_h = (CAT_BASE_H * zoom * sf).round() as i32;
+    if new_w == size.width as i32 && new_h == size.height as i32 {
+        return;
+    }
+    let center = pos.x + size.width as i32 / 2;
+    let bottom = pos.y + size.height as i32;
+    let mut x = center - new_w / 2;
+    let y = bottom - new_h;
+    // Đừng để mèo phình ra ngoài màn hình đang đứng.
+    if let Ok(Some(m)) = win.current_monitor() {
+        let (mx, mw) = (m.position().x, m.size().width as i32);
+        x = x.min(mx + mw - new_w).max(mx);
+    }
+    let _ = win.set_size(PhysicalSize::new(new_w as u32, new_h as u32));
+    let _ = win.set_position(PhysicalPosition::new(x, y));
 }
 
 /// Frontend gọi mỗi khi hình mèo đổi kích thước / vị trí để cập nhật vùng bấm được.
@@ -160,8 +209,10 @@ fn spawn_click_through_loop(app: AppHandle) {
             ) else {
                 continue;
             };
-            let lx = (cursor.x - pos.x as f64) / scale;
-            let ly = (cursor.y - pos.y as f64) / scale;
+            // Đổi sang CSS px của trang (trang bị phóng `zoom` lần so với logical px).
+            let zoom = *app.state::<CatState>().zoom.lock().unwrap();
+            let lx = (cursor.x - pos.x as f64) / scale / zoom;
+            let ly = (cursor.y - pos.y as f64) / scale / zoom;
             // Chỉ gửi khi chuột thật sự di chuyển (> 3 px) để không tốn IPC.
             let moved = last_sent.is_none_or(|(x, y)| (x - lx).abs() > 3.0 || (y - ly).abs() > 3.0);
             if moved {
@@ -316,6 +367,18 @@ pub fn run() {
         .register_uri_scheme_protocol(catskins::SCHEME, |ctx, request| {
             catskins::handle_protocol(ctx.app_handle(), &request)
         })
+        // WebView2 có thể quên mức zoom khi trang tải lại (đổi skin): đặt lại mỗi lần tải xong.
+        .on_page_load(|webview, payload| {
+            if webview.label() == MAIN && payload.event() == PageLoadEvent::Finished {
+                let zoom = *webview
+                    .app_handle()
+                    .state::<CatState>()
+                    .zoom
+                    .lock()
+                    .unwrap();
+                let _ = webview.set_zoom(zoom);
+            }
+        })
         .manage(CatState::default())
         .manage(approval::Approvals::default())
         .invoke_handler(tauri::generate_handler![
@@ -391,6 +454,8 @@ pub fn run() {
 
             build_tray(app)?;
             let win = app.get_webview_window(MAIN).expect("main window missing");
+            let scale = app.state::<settings::SettingsStore>().get().cat_scale;
+            apply_cat_scale(app.handle(), scale);
             place_bottom_right(&win)?;
             win.show()?;
 

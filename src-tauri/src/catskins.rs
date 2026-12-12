@@ -28,6 +28,30 @@ const ORIGIN: &str = "http://miecat.localhost";
 const SDK: &str = include_str!("../cat-sdk/mie-cat-sdk.js");
 const GINGER_MANIFEST: &str = include_str!("../cat-sdk/ginger/manifest.json");
 const GINGER_JS: &str = include_str!("../cat-sdk/ginger/cat.js");
+const MOCHI_MANIFEST: &str = include_str!("../cat-sdk/mochi/manifest.json");
+const MOCHI_JS: &str = include_str!("../cat-sdk/mochi/cat.js");
+const MOCHI_SOUNDS: [(&str, &[u8]); 5] = [
+    (
+        "mochi/sounds/sparkle.wav",
+        include_bytes!("../cat-sdk/mochi/sounds/sparkle.wav"),
+    ),
+    (
+        "mochi/sounds/pop.wav",
+        include_bytes!("../cat-sdk/mochi/sounds/pop.wav"),
+    ),
+    (
+        "mochi/sounds/boing.wav",
+        include_bytes!("../cat-sdk/mochi/sounds/boing.wav"),
+    ),
+    (
+        "mochi/sounds/purr.wav",
+        include_bytes!("../cat-sdk/mochi/sounds/purr.wav"),
+    ),
+    (
+        "mochi/sounds/whoosh.wav",
+        include_bytes!("../cat-sdk/mochi/sounds/whoosh.wav"),
+    ),
+];
 const SKINS_README: &str = include_str!("../../docs/cat-skins.md");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,20 +123,22 @@ fn entry_of(m: &Manifest) -> String {
 }
 
 /// FNV-1a 64-bit: dấu vân tay ổn định giữa các lần chạy để biết file mẫu có bị sửa không.
-fn fingerprint(s: &str) -> String {
+fn fingerprint(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in s.as_bytes() {
+    for b in bytes {
         h ^= u64::from(*b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     format!("{h:016x}")
 }
 
-/// Tạo thư mục skin, README và skin mẫu "ginger". File mẫu do app ghi được lưu dấu trong
+/// Tạo thư mục skin, README và các skin mẫu "ginger", "mochi". File mẫu do app ghi được lưu dấu trong
 /// `.mie-examples.json`: bản mới của app chỉ cập nhật những file người dùng chưa sửa.
 pub fn install_examples(app: &AppHandle) {
     let Some(dir) = skins_dir(app) else { return };
-    if fs::create_dir_all(dir.join("ginger")).is_err() {
+    if fs::create_dir_all(dir.join("ginger")).is_err()
+        || fs::create_dir_all(dir.join("mochi").join("sounds")).is_err()
+    {
         return;
     }
     let marker_path = dir.join(".mie-examples.json");
@@ -122,14 +148,20 @@ pub fn install_examples(app: &AppHandle) {
     let mut marks: serde_json::Map<String, Value> = marker_file
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
-    let files = [
+    let texts = [
         ("README.md", SKINS_README),
         ("ginger/manifest.json", GINGER_MANIFEST),
         ("ginger/cat.js", GINGER_JS),
+        ("mochi/manifest.json", MOCHI_MANIFEST),
+        ("mochi/cat.js", MOCHI_JS),
     ];
+    let files = texts
+        .iter()
+        .map(|(rel, s)| (*rel, s.as_bytes()))
+        .chain(MOCHI_SOUNDS);
     for (rel, content) in files {
         let path = dir.join(rel);
-        let write = match fs::read_to_string(&path) {
+        let write = match fs::read(&path) {
             Err(_) => true,
             Ok(current) => {
                 let untouched = first_run
@@ -178,7 +210,7 @@ pub fn list_cat_skins(app: AppHandle) -> Vec<SkinInfo> {
             id,
         });
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out.sort_by_key(|a| a.name.to_lowercase());
     out
 }
 
