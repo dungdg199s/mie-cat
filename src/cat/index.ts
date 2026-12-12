@@ -14,7 +14,7 @@ const VALID_ID = /^[a-z0-9_-]{1,40}$/;
 
 /** Last skin used, so the window can draw immediately before settings arrive. */
 export function cachedSkin(): string {
-  const v = typeof localStorage?.getItem === "function" ? localStorage.getItem("mie.skin") : null;
+  const v = typeof localStorage !== "undefined" && typeof localStorage.getItem === "function" ? localStorage.getItem("mie.skin") : null;
   return v && VALID_ID.test(v) ? v : "mie";
 }
 

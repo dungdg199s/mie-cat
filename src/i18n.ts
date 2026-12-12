@@ -1375,7 +1375,7 @@ const DICTS: Record<Lang, Dict> = { en, vi, zh, ja };
 
 const isLang = (x: unknown): x is Lang => x === "en" || x === "vi" || x === "zh" || x === "ja";
 let lang: Lang = (() => {
-  const saved = typeof localStorage?.getItem === "function" ? localStorage.getItem("mie.lang") : null;
+  const saved = typeof localStorage !== "undefined" && typeof localStorage.getItem === "function" ? localStorage.getItem("mie.lang") : null;
   return isLang(saved) ? saved : "en";
 })();
 
