@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mie</title>
+    <link rel="stylesheet" href="/src/launcher.css" />
+    <script type="module" src="/src/launcher.ts" defer></script>
+  </head>
+  <body>
+    <div class="window">
+      <nav id="rail" class="rail" data-i18n-aria="navTools">
+        <div class="rail-top">
+          <div class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 3.5l4.2 4h7.6l4.2-4V13a8 8 0 0 1-16 0z" fill="currentColor" /><circle cx="9" cy="12.5" r="1.3" fill="#fffaf3" /><circle cx="15" cy="12.5" r="1.3" fill="#fffaf3" /></svg>
+          </div>
+          <span class="rail-name">Mie</span>
+        </div>
+        <button class="rail-btn" data-nav="search" data-i18n-title="navSearchFull" data-i18n-aria="navSearchFull">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg><span class="label" data-i18n="navSearch"></span>
+        </button>
+        <div class="rail-section" data-i18n="navTools"></div>
+        <button class="rail-btn" data-nav="todo" data-i18n-title="navTodo" data-i18n-aria="navTodo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 12l3 3 5-6" /></svg><span class="label" data-i18n="navTodo"></span><span class="count" id="count-todo"></span>
+        </button>
+        <button class="rail-btn" data-nav="events" data-i18n-title="navEvents" data-i18n-aria="navEvents">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg><span class="label" data-i18n="navEvents"></span><span class="count" id="count-events"></span>
+        </button>
+        <button class="rail-btn" data-nav="schedules" data-i18n-title="navSchedules" data-i18n-aria="navSchedules">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></svg><span class="label" data-i18n="navSchedules"></span><span class="count" id="count-schedules"></span>
+        </button>
+        <button class="rail-btn" data-nav="history" data-i18n-title="navHistory" data-i18n-aria="navHistory">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></svg><span class="label" data-i18n="navHistory"></span>
+        </button>
+        <div class="grow"></div>
+        <button id="rail-pin" class="rail-btn" aria-expanded="false">
+          <span id="rail-pin-icon"></span><span class="label" data-i18n="railCollapseShort"></span>
+        </button>
+        <button class="rail-btn" data-nav="settings" data-i18n-title="navSettings" data-i18n-aria="navSettings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></svg><span class="label" data-i18n="navSettings"></span>
+        </button>
+      </nav>
+
+      <div class="main">
+        <!-- Search -->
+        <section id="view-search" class="view">
+          <div class="search-bar">
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            <label for="q" class="sr-only" data-i18n="searchLabel"></label>
+            <input id="q" autocomplete="off" spellcheck="false" data-i18n-placeholder="searchPlaceholder" />
+            <span id="mode-chip" class="mode-chip" hidden><span data-i18n="historyChip"></span> <button id="mode-clear" data-i18n-aria="clearHistoryFilter">×</button></span>
+            <span class="keys" data-i18n-aria="shortcutLabel"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></span>
+          </div>
+          <div class="search-body">
+            <div id="results" class="results" role="listbox" data-i18n-aria="resultsLabel"></div>
+            <aside id="preview" class="preview" data-i18n-aria="detailLabel"></aside>
+          </div>
+        </section>
+
+        <!-- Chat -->
+        <section id="view-chat" class="view" hidden>
+          <header class="chat-head">
+            <button id="chat-back" class="icon-btn" data-i18n-aria="back" data-i18n-title="backTitle">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+            </button>
+            <div class="chat-title">
+              <div class="name">Mie</div>
+              <div class="sub"><span id="chat-dot" class="dot"></span><span id="chat-sub"></span></div>
+            </div>
+            <button id="chat-dir" class="btn" data-i18n="openSessionDir"></button>
+            <button id="chat-new" class="btn" data-i18n="newSession"></button>
+          </header>
+          <div id="messages" class="messages" aria-live="polite"></div>
+          <form id="composer" class="composer">
+            <div class="composer-box">
+              <label for="msg" class="sr-only" data-i18n="msgLabel"></label>
+              <input id="msg" autocomplete="off" data-i18n-placeholder="msgPlaceholder" />
+              <button id="send" type="submit" class="send" data-i18n-aria="send"></button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Tools: built by src/views/*.ts -->
+        <section id="view-todo" class="view tool" hidden></section>
+        <section id="view-events" class="view tool" hidden></section>
+        <section id="view-schedules" class="view tool" hidden></section>
+        <section id="view-settings" class="view tool" hidden></section>
+
+        <footer class="hints">
+          <span id="hints-keys" data-i18n-html="hintsKeys"></span>
+          <span class="grow"></span>
+          <span class="status"><span id="status-dot" class="dot"></span><span id="status-text" data-i18n="checkingClaude"></span></span>
+        </footer>
+      </div>
+    </div>
+  </body>
+</html>

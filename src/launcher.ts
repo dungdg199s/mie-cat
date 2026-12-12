@@ -1,0 +1,881 @@
+import {
+  api,
+  approvalApi,
+  chatApi,
+  eventsApi,
+  historyApi,
+  isDueNow,
+  jobsApi,
+  runTool,
+  windowApi,
+  type Action,
+  type ApprovalRequest,
+  type CalEvent,
+  type ChatEvent,
+  type Job,
+  type LauncherView,
+  type Task,
+} from "./api";
+import { play } from "./sound";
+import { parseTask } from "./timeparse";
+import { applyDom, dateShort, t, syncLanguage, type Key } from "./i18n";
+import { settingsApi } from "./api";
+import { $, ago, CAT, esc, formatDue, h, ICON, matches, norm, setToast, toast, when } from "./ui";
+import * as todoView from "./views/todo";
+import * as eventsView from "./views/events";
+import * as schedulesView from "./views/schedules";
+import * as settingsView from "./views/settings";
+
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView };
+
+// ---------- Trạng thái ----------
+let tasks: Task[] = [];
+let history: Action[] = [];
+let events: CalEvent[] = [];
+let jobs: Job[] = [];
+let mode: "all" | "history" = "all";
+let sel = 0;
+let items: Item[] = [];
+let claudeVersion = "";
+let sessionId: string | null = null;
+let currentView: View = "search";
+
+const qInput = $<HTMLInputElement>("#q");
+const resultsEl = $<HTMLDivElement>("#results");
+const previewEl = $<HTMLElement>("#preview");
+
+// ---------- Chân trang: trạng thái + thông báo ngắn ----------
+let toastTimer: number | undefined;
+setToast((text) => {
+  $("#status-text").textContent = text;
+  $("#status-dot").className = "dot ok";
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(renderStatus, 3500);
+});
+
+function renderStatus() {
+  $("#status-dot").className = "dot " + (claudeVersion ? "ok" : "bad");
+  $("#status-text").textContent = claudeVersion
+    ? t("claudeReady", { v: claudeVersion.split(" ")[0] })
+    : t("claudeMissing");
+}
+
+// ---------- Điều hướng ----------
+function showView(v: View) {
+  currentView = v;
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings"]) {
+    $(`#view-${id}`).hidden = id !== v;
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
+    const nav = b.dataset.nav;
+    const active = nav === v || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  $("#hints-keys").hidden = v !== "search";
+  if (v === "search") {
+    renderSearch();
+    qInput.focus();
+  } else if (v === "chat") {
+    renderChat();
+    msgInput.focus();
+  } else {
+    TOOL_VIEWS[v].render();
+    TOOL_VIEWS[v].focus();
+  }
+}
+
+function setMode(m: "all" | "history") {
+  mode = m;
+  sel = 0;
+  $("#mode-chip").hidden = m !== "history";
+  showView("search");
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
+  b.addEventListener("click", () => {
+    const nav = b.dataset.nav!;
+    if (nav === "search") setMode("all");
+    else if (nav === "history") setMode("history");
+    else showView(nav as View);
+  });
+}
+$("#mode-clear").addEventListener("click", () => setMode("all"));
+
+// Sidebar mở rộng / thu gọn (nhớ trong máy)
+const rail = $("#rail");
+function setRailExpanded(on: boolean) {
+  rail.classList.toggle("expanded", on);
+  const pin = $("#rail-pin");
+  pin.setAttribute("aria-expanded", String(on));
+  pin.setAttribute("aria-label", on ? t("railCollapse") : t("railExpand"));
+  pin.title = on ? t("railCollapseShort") : t("railExpandShort");
+  $("#rail-pin-icon").innerHTML = on ? ICON.collapse : ICON.expand;
+  localStorage.setItem("mie.rail", on ? "1" : "0");
+}
+$("#rail-pin").addEventListener("click", () => setRailExpanded(!rail.classList.contains("expanded")));
+setRailExpanded(localStorage.getItem("mie.rail") === "1");
+
+function renderCounts() {
+  const now = Date.now();
+  const open = tasks.filter((t) => !t.done);
+  const due = open.filter((t) => isDueNow(t, now)).length;
+  $("#count-todo").textContent = open.length ? String(open.length) : "";
+  $("#count-todo").classList.toggle("hot", due > 0);
+  const upcoming = events.filter((e) => (e.end ?? e.start + 3_600_000) >= now).length;
+  $("#count-events").textContent = upcoming ? String(upcoming) : "";
+  const active = jobs.filter((j) => j.enabled).length;
+  $("#count-schedules").textContent = active ? String(active) : "";
+}
+
+// ---------- Kết quả tìm kiếm ----------
+interface ItemAction {
+  label: string;
+  primary?: boolean;
+  run: () => void;
+}
+interface Item {
+  icon: string;
+  title: string;
+  meta?: string;
+  metaClass?: string;
+  kindLabel: string;
+  lines: { k: string; v: string }[];
+  actions: ItemAction[];
+  /** Bấm vào dòng là chạy luôn (lệnh, hỏi Mie) thay vì chỉ chọn. */
+  clickRuns?: boolean;
+}
+
+const fmtFull = (ms: number) =>
+  new Date(ms).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+
+const URL_RE = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i;
+const PATH_RE = /^[a-z]:[\\/]/i;
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+
+function taskItem(task: Task): Item {
+  const overdue = isDueNow(task);
+  const actions: ItemAction[] = [
+    {
+      label: t("aDone"),
+      primary: true,
+      run: () => {
+        play("done");
+        api.setDone(task.id, true).then(() => toast(t("tDoneTask", { t: task.text })));
+      },
+    },
+  ];
+  if (task.due !== null) actions.push({ label: t("aSnooze"), run: () => api.snooze(task.id, 10).then(() => toast(t("tSnoozed"))) });
+  actions.push({ label: t("aAskAbout"), run: () => openChat(t("askAboutTask", { t: task.text }), false) });
+  return {
+    icon: ICON.task,
+    title: task.text,
+    meta: task.due !== null ? (overdue ? t("dueNow") : formatDue(task.due)) : t("noDue"),
+    metaClass: overdue ? "overdue" : "",
+    kindLabel: t("kTask"),
+    lines: [
+      { k: t("fDue"), v: task.due !== null ? formatDue(task.due) : t("noDue") },
+      { k: t("fCreated"), v: ago(task.createdAt) },
+    ],
+    actions,
+  };
+}
+
+function eventItem(e: CalEvent): Item {
+  return {
+    icon: ICON.event,
+    title: e.title,
+    meta: e.allDay ? t("allDayShort", { d: dateShort(new Date(e.start), false) }) : when(e.start),
+    kindLabel: t("kEvent"),
+    lines: [
+      { k: t("fWhen"), v: e.allDay ? t("allDayLong", { d: dateShort(new Date(e.start)) }) : fmtFull(e.start) },
+      { k: t("fRemind"), v: e.allDay ? t("remind8am") : e.remindBefore ? t("remindBeforeN", { n: e.remindBefore }) : t("remindOnTime") },
+    ],
+    actions: [
+      { label: t("aOpenEvents"), primary: true, run: () => showView("events") },
+      { label: t("aDelete"), run: () => eventsApi.remove(e.id).then(() => toast(t("tDeleted", { t: e.title }))) },
+    ],
+  };
+}
+
+function jobItem(j: Job): Item {
+  return {
+    icon: ICON.schedule,
+    title: j.name,
+    meta: schedulesView.describe(j),
+    kindLabel: t("kSchedule"),
+    lines: [
+      { k: t("fAction"), v: `${j.action} · ${j.target}` },
+      { k: t("fNext"), v: j.enabled && j.nextRun && j.nextRun < 8e15 ? when(j.nextRun) : t("paused") },
+      { k: t("fLast"), v: j.lastRun ? `${j.lastOk ? t("success") : t("failed")} · ${ago(j.lastRun)}` : t("neverRun") },
+    ],
+    actions: [
+      { label: t("aRunNow"), primary: true, run: () => jobsApi.runNow(j.id).then(() => toast(t("tRunning", { n: j.name }))) },
+      { label: j.enabled ? t("aPause") : t("aResume"), run: () => jobsApi.setEnabled(j.id, !j.enabled) },
+      { label: t("aOpenSchedules"), run: () => showView("schedules") },
+    ],
+  };
+}
+
+function historyItem(a: Action): Item {
+  const actions: ItemAction[] = [];
+  if (a.target && (a.tool === "open_url" || a.tool === "open_in_vscode")) {
+    const args = a.tool === "open_url" ? { url: a.target } : { path: a.target };
+    actions.push({ label: t("aRedo"), primary: true, run: () => doTool(a.tool, args) });
+  }
+  if (a.tool === "chat" && a.target) actions.push({ label: t("aAskAgain"), primary: true, run: () => openChat(a.target!, true) });
+  actions.push({ label: t("aAskAbout"), run: () => openChat(t("askAbout", { t: a.title }), false) });
+  const icon =
+    { open_url: ICON.web, open_in_vscode: ICON.code, chat: ICON.chat, run_command: ICON.terminal, schedule: ICON.schedule, create_event: ICON.event }[a.tool] ??
+    ICON.history;
+  const by = a.by === "claude" ? t("byClaude") : a.by === "schedule" ? t("bySchedule") : t("byUser");
+  return {
+    icon,
+    title: a.title,
+    meta: ago(a.at),
+    kindLabel: t("kHistory"),
+    lines: [
+      { k: t("fAt"), v: fmtFull(a.at) },
+      { k: t("fTool"), v: a.tool },
+      { k: t("fBy"), v: by },
+    ],
+    actions,
+  };
+}
+
+function askItem(query: string): Item {
+  const q = query.trim();
+  return {
+    icon: CAT,
+    title: q ? t("askTitle", { q }) : t("chatWithMie"),
+    meta: "Tab",
+    kindLabel: t("kAsk"),
+    lines: [
+      { k: t("fMieWill"), v: t("askWill") },
+      { k: t("fMieCan"), v: t("askCan") },
+    ],
+    actions: [{ label: t("aAsk"), primary: true, run: () => openChat(q, true) }],
+    clickRuns: true,
+  };
+}
+
+function cmd(icon: string, title: string, what: string, label: string, run: () => void, kindLabel = t("kCommand")): Item {
+  return { icon, title, meta: t("kCommand"), kindLabel, lines: [{ k: t("fWhat"), v: what }], actions: [{ label, primary: true, run }], clickRuns: true };
+}
+
+function staticCommands(): Item[] {
+  const cmds: Item[] = [
+    cmd(ICON.task, t("cTodo"), t("cTodoWhat"), t("aOpen"), () => showView("todo")),
+    cmd(ICON.event, t("cEvent"), t("cEventWhat"), t("aOpen"), () => showView("events")),
+    cmd(ICON.schedule, t("cSchedule"), t("cScheduleWhat"), t("aOpen"), () => showView("schedules")),
+    cmd(ICON.chat, t("cNewChat"), t("cNewChatWhat"), t("aStart"), () => newSession()),
+    cmd(ICON.folder, t("cSessionDir"), t("cSessionDirWhat"), t("aOpenFolder"), () => chatApi.openDir()),
+    cmd(ICON.settings, t("cSettings"), t("cSettingsWhat"), t("aOpen"), () => showView("settings")),
+  ];
+  const seen = new Set<string>();
+  for (const a of [...history].reverse()) {
+    if (a.tool !== "open_in_vscode" || !a.target || seen.has(a.target)) continue;
+    seen.add(a.target);
+    const path = a.target;
+    cmds.push({
+      icon: ICON.code, title: t("openProjectTitle", { name: baseName(path) }), meta: "VS Code", kindLabel: t("kRecentProject"),
+      lines: [{ k: t("fPath"), v: path }, { k: t("fLastOpened"), v: ago(a.at) }],
+      actions: [{ label: t("aOpenVscode"), primary: true, run: () => doTool("open_in_vscode", { path }) }], clickRuns: true,
+    });
+    if (seen.size >= 5) break;
+  }
+  return cmds;
+}
+
+/** Lệnh suy ra từ chính câu đang gõ: mở web, mở thư mục, thêm việc. */
+function contextualCommands(query: string): Item[] {
+  const q = query.trim();
+  if (!q) return [];
+  const out: Item[] = [];
+  if (URL_RE.test(q)) {
+    const url = /^https?:\/\//i.test(q) ? q : `https://${q}`;
+    out.push({
+      icon: ICON.web, title: t("openUrlTitle", { url }), meta: t("metaBrowser"), kindLabel: t("kOpenWeb"), lines: [{ k: t("fAddress"), v: url }],
+      actions: [{ label: t("aOpen"), primary: true, run: () => doTool("open_url", { url }) }], clickRuns: true,
+    });
+  }
+  if (PATH_RE.test(q)) {
+    out.push({
+      icon: ICON.code, title: t("openPathTitle", { p: q }), meta: "VS Code", kindLabel: t("kOpenProject"), lines: [{ k: t("fPath"), v: q }],
+      actions: [{ label: t("aOpen"), primary: true, run: () => doTool("open_in_vscode", { path: q }) }], clickRuns: true,
+    });
+  }
+  const parsed = parseTask(q);
+  const text = parsed.text || q;
+  out.push({
+    icon: ICON.plus, title: t("addTaskTitle", { t: text }), meta: parsed.due ? formatDue(parsed.due) : t("noDue"), kindLabel: t("kAddTask"),
+    lines: [
+      { k: t("fText"), v: text },
+      { k: t("fRemindAt"), v: parsed.due ? formatDue(parsed.due) : t("noDueLong") },
+    ],
+    actions: [{
+      label: t("aAddTask"), primary: true,
+      run: () => api.add(text, parsed.due).then(() => {
+        qInput.value = "";
+        toast(t("tTaskAdded", { t: text }) + (parsed.due ? ` · ${formatDue(parsed.due)}` : ""));
+        renderSearch();
+      }),
+    }],
+    clickRuns: true,
+  });
+  if (parsed.due) {
+    out.push({
+      icon: ICON.event, title: t("addEventTitle", { t: text }), meta: when(parsed.due), kindLabel: t("kAddEvent"),
+      lines: [{ k: t("fName"), v: text }, { k: t("fStart"), v: when(parsed.due) }, { k: t("fRemind"), v: t("remindBeforeN", { n: 15 }) }],
+      actions: [{
+        label: t("aAddEvent"), primary: true,
+        run: () => eventsApi.add(text, parsed.due!, null, false, 15).then(() => {
+          qInput.value = "";
+          toast(`${t("tEventAdded", { t: text })} · ${when(parsed.due!)}`);
+          renderSearch();
+        }),
+      }],
+      clickRuns: true,
+    });
+  }
+  return out;
+}
+
+interface Group {
+  label: string;
+  items: Item[];
+}
+
+function buildGroups(query: string): { groups: Group[]; emptyNote: false | "ask" | "act" } {
+  const q = norm(query.trim());
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const now = Date.now();
+  const openTasks = tasks.filter((t) => !t.done).sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity) || a.createdAt - b.createdAt);
+  const upcomingEvents = events.filter((e) => (e.end ?? e.start + 3_600_000) >= now).sort((a, b) => a.start - b.start);
+  const recent = [...history].reverse();
+
+  if (mode === "history") {
+    const hs = recent.filter((a) => !q || matches(a.title + " " + a.tool, tokens)).slice(0, 100).map(historyItem);
+    return { groups: [{ label: q ? t("gHistoryMatch") : t("gHistory"), items: hs }, { label: t("gAsk"), items: [askItem(query)] }], emptyNote: false };
+  }
+
+  if (!q) {
+    const groups: Group[] = [{ label: t("gSuggest"), items: staticCommands().slice(0, 3) }];
+    const soon = [
+      ...openTasks.filter((t) => t.due !== null).slice(0, 3).map((t) => ({ at: t.due!, item: taskItem(t) })),
+      ...upcomingEvents.slice(0, 3).map((e) => ({ at: e.start, item: eventItem(e) })),
+    ].sort((a, b) => a.at - b.at).slice(0, 4).map((x) => x.item);
+    if (soon.length) groups.push({ label: t("gUpcoming"), items: soon });
+    const last = recent.slice(0, 3).map(historyItem);
+    if (last.length) groups.push({ label: t("gRecent"), items: last });
+    groups.push({ label: t("gAsk"), items: [askItem("")] });
+    return { groups, emptyNote: false };
+  }
+
+  const hitCmds = staticCommands().filter((c) => matches(c.title + " " + c.kindLabel, tokens));
+  const hitTasks = openTasks.filter((t) => matches(t.text, tokens)).map(taskItem);
+  const hitEvents = upcomingEvents.filter((e) => matches(e.title, tokens)).map(eventItem);
+  const hitJobs = jobs.filter((j) => matches(`${j.name} ${j.target}`, tokens)).map(jobItem);
+  const hitHistory = recent.filter((a) => matches(a.title + " " + a.tool, tokens)).slice(0, 8).map(historyItem);
+  const ctx = contextualCommands(query);
+  const ask = askItem(query);
+  const realHits = hitCmds.length + hitTasks.length + hitEvents.length + hitJobs.length + hitHistory.length;
+  // Ý định rõ ràng (gõ địa chỉ web, đường dẫn, câu có giờ) thì đưa lệnh đó lên đầu.
+  const clearIntent = URL_RE.test(query.trim()) || PATH_RE.test(query.trim()) || parseTask(query).due !== null;
+
+  const groups: Group[] = [];
+  if (clearIntent) groups.push({ label: t("gDoNow"), items: ctx });
+  if (realHits === 0 && !clearIntent) groups.push({ label: t("gAsk"), items: [ask] });
+  if (hitCmds.length) groups.push({ label: t("gCommands"), items: hitCmds });
+  if (hitTasks.length) groups.push({ label: t("gTasks"), items: hitTasks });
+  if (hitEvents.length) groups.push({ label: t("gEvents"), items: hitEvents });
+  if (hitJobs.length) groups.push({ label: t("gSchedules"), items: hitJobs });
+  if (hitHistory.length) groups.push({ label: t("gDoneRecently"), items: hitHistory });
+  if (!clearIntent) groups.push({ label: t("gDoNow"), items: ctx });
+  if (realHits > 0 || clearIntent) groups.push({ label: t("gAsk"), items: [ask] });
+  return { groups, emptyNote: realHits === 0 ? (clearIntent ? "act" : "ask") : false };
+}
+
+function renderSearch() {
+  if (currentView !== "search") return;
+  const query = qInput.value;
+  const { groups, emptyNote } = buildGroups(query);
+  items = groups.flatMap((g) => g.items);
+  sel = Math.min(Math.max(sel, 0), items.length - 1);
+
+  resultsEl.replaceChildren();
+  if (emptyNote) {
+    const hint = emptyNote === "act" ? t("emptyHintAct") : t("emptyHintAsk");
+    resultsEl.append(
+      h("div.empty-note", { html: `<b>${esc(t("emptyTitle", { q: query.trim() }))}</b>${esc(t("emptyBody"))} ${esc(hint)}` }),
+    );
+  }
+  let idx = 0;
+  for (const g of groups) {
+    if (!g.items.length) continue;
+    resultsEl.append(h("div.group", {}, g.label));
+    for (const it of g.items) {
+      const i = idx++;
+      const row = h(
+        `button.row${i === sel ? ".sel" : ""}`,
+        { type: "button", role: "option", "aria-selected": String(i === sel) },
+        h("span.ico", { html: it.icon }),
+        h("span.title", {}, it.title),
+        h(`span.meta${it.metaClass ? "." + it.metaClass : ""}`, {}, it.meta ?? ""),
+      );
+      row.addEventListener("click", () => {
+        sel = i;
+        if (it.clickRuns) it.actions[0]?.run();
+        else renderSearch();
+      });
+      row.addEventListener("dblclick", () => it.actions[0]?.run());
+      resultsEl.append(row);
+    }
+  }
+  resultsEl.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
+  renderPreview(items[sel]);
+}
+
+function renderPreview(it: Item | undefined) {
+  previewEl.replaceChildren();
+  if (!it) return;
+  previewEl.append(
+    h("div.kind", {}, it.kindLabel),
+    h("div.ptitle", {}, it.title),
+    h("div.lines", {}, ...it.lines.map((ln) => h("div", {}, h("span.k", {}, ln.k), h("span.v", {}, ln.v)))),
+    h("div.actions", {}, ...it.actions.map((a) => h(`button.btn${a.primary ? ".primary" : ""}`, { type: "button", onclick: a.run }, a.label))),
+  );
+}
+
+async function doTool(name: string, args: Record<string, unknown>) {
+  try {
+    const r = await runTool(name, args);
+    toast(r.summary ?? "Xong");
+  } catch (e) {
+    toast(t("tError", { e: String(e) }));
+  }
+}
+
+qInput.addEventListener("input", () => {
+  sel = 0;
+  renderSearch();
+});
+
+qInput.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    sel = Math.min(sel + 1, items.length - 1);
+    renderSearch();
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    sel = Math.max(sel - 1, 0);
+    renderSearch();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    items[sel]?.actions[0]?.run();
+  } else if (e.key === "Tab") {
+    e.preventDefault();
+    openChat(qInput.value.trim(), true);
+  }
+});
+
+// Esc: xoá ô tìm → bỏ lọc lịch sử → về tìm kiếm → ẩn launcher.
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  e.preventDefault();
+  if (currentView === "search") {
+    if (qInput.value) {
+      qInput.value = "";
+      sel = 0;
+      renderSearch();
+    } else if (mode === "history") setMode("all");
+    else windowApi.hideLauncher();
+  } else {
+    setMode("all");
+  }
+});
+
+// ---------- Chat ----------
+type ToolBlock = {
+  type: "tool";
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  status: "running" | "ok" | "err";
+  summary?: string;
+  result?: Record<string, unknown>;
+  undone?: boolean;
+};
+type ApprovalBlock = { type: "approval"; req: ApprovalRequest; status: "pending" | "allowed" | "denied" };
+type Block = { type: "text"; text: string } | ToolBlock | ApprovalBlock;
+type Msg =
+  | { role: "user"; text: string }
+  | { role: "mie"; blocks: Block[] }
+  | { role: "notice"; text: string }
+  | { role: "error"; text: string };
+
+const messages: Msg[] = [];
+let busy = false;
+const messagesEl = $<HTMLDivElement>("#messages");
+const msgInput = $<HTMLInputElement>("#msg");
+const sendBtn = $<HTMLButtonElement>("#send");
+
+const toolLabel = (name: string) => {
+  const key = `tool_${name}` as Key;
+  const v = t(key);
+  return v === key ? name : v;
+};
+const shortTool = (name: string) => name.replace(/^mcp__mie__/, "");
+
+/** Markdown tối giản: đoạn, gạch đầu dòng, **đậm**, `code`. Escape trước nên an toàn. */
+function md(src: string): string {
+  const inline = (s: string) =>
+    esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const out: string[] = [];
+  let list: string[] = [];
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length) out.push(`<p>${para.map(inline).join("<br>")}</p>`);
+    if (list.length) out.push(`<ul>${list.map((l) => `<li>${inline(l)}</li>`).join("")}</ul>`);
+    para = [];
+    list = [];
+  };
+  for (const line of src.split("\n")) {
+    const m = /^\s*[-*•]\s+(.*)$/.exec(line);
+    if (m) {
+      if (para.length) flush();
+      list.push(m[1]);
+    } else if (!line.trim()) flush();
+    else {
+      if (list.length) flush();
+      para.push(line);
+    }
+  }
+  flush();
+  return out.join("");
+}
+
+function toolTitle(b: ToolBlock): string {
+  const name = shortTool(b.name);
+  if (b.undone) return t("undone", { s: b.summary ?? "" });
+  if (b.status !== "running" && b.summary) return b.summary;
+  const i = b.input;
+  const detail = String(i.text ?? i.title ?? i.name ?? i.url ?? i.path ?? i.query ?? i.command ?? "");
+  const label = toolLabel(name);
+  return `${label}${detail ? `: ${detail}` : ""}${b.status === "running" ? "…" : ""}`;
+}
+
+function lastMie(): Extract<Msg, { role: "mie" }> {
+  const last = messages[messages.length - 1];
+  if (last && last.role === "mie") return last;
+  const m: Msg = { role: "mie", blocks: [] };
+  messages.push(m);
+  return m;
+}
+
+function findBlock<T extends Block>(pred: (b: Block) => boolean): T | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== "mie") continue;
+    const b = m.blocks.find(pred);
+    if (b) return b as T;
+  }
+  return undefined;
+}
+
+function toolCard(b: ToolBlock): HTMLElement {
+  const name = shortTool(b.name);
+  const state = b.status === "running" ? ICON.spin : b.status === "ok" ? ICON.check : ICON.x;
+  const card = h(
+    `div.toolcard${b.status === "ok" ? ".ok" : b.status === "err" ? ".err" : ""}`,
+    {},
+    h("span.state", { html: state }),
+    h("span.info", {}, h("span.t", {}, toolTitle(b)), h("span.n", {}, name)),
+  );
+  const r = b.result ?? {};
+  let action: { label: string; run: () => void } | null = null;
+  if (b.status === "ok" && !b.undone) {
+    const undo = (fn: () => Promise<void>) => ({
+      label: t("undo"),
+      run: async () => {
+        await fn();
+        b.undone = true;
+        renderChat();
+      },
+    });
+    if (name === "create_task" && typeof r.taskId === "number") action = undo(() => api.remove(r.taskId as number));
+    else if (name === "create_event" && typeof r.eventId === "number") action = undo(() => eventsApi.remove(r.eventId as number));
+    else if (name === "create_schedule" && typeof r.scheduleId === "number") action = undo(() => jobsApi.remove(r.scheduleId as number));
+    else if (name === "open_url" && typeof b.input.url === "string") action = { label: t("reopen"), run: () => doTool("open_url", { url: b.input.url }) };
+    else if (name === "open_in_vscode" && typeof b.input.path === "string") action = { label: t("reopen"), run: () => doTool("open_in_vscode", { path: b.input.path }) };
+  }
+  if (action) card.append(h("button.link", { type: "button", onclick: action.run }, action.label));
+  if (name === "run_command" && b.status !== "running" && typeof r.output === "string" && r.output.trim()) {
+    return h("div.tool-wrap", {}, card, h("pre.output", {}, r.output));
+  }
+  return card;
+}
+
+function approvalCard(b: ApprovalBlock): HTMLElement {
+  const { req } = b;
+  const card = h(
+    `div.approval${b.status !== "pending" ? ".resolved" : ""}`,
+    {},
+    h("div.ap-head", { html: `${ICON.terminal}<span>${esc(t("needApproval", { tool: req.tool }))}</span>` }),
+    h("div.ap-title", {}, req.title),
+    req.detail ? h("div.ap-detail", {}, req.detail) : null,
+    h("pre.ap-code", {}, req.command),
+  );
+  if (b.status === "pending") {
+    const decide = (allow: boolean) => () => {
+      approvalApi.resolve(req.id, allow).catch((e) => toast(String(e)));
+    };
+    card.append(
+      h(
+        "div.ap-actions",
+        {},
+        h("button.btn.primary", { type: "button", onclick: decide(true) }, t("allow")),
+        h("button.btn", { type: "button", onclick: decide(false) }, t("deny")),
+      ),
+    );
+  } else {
+    card.append(h(`div.ap-result${b.status === "allowed" ? ".ok" : ".err"}`, {}, b.status === "allowed" ? t("allowed") : t("denied")));
+  }
+  return card;
+}
+
+function renderChat() {
+  if (currentView !== "chat") return;
+  messagesEl.replaceChildren();
+  if (!messages.length) {
+    messagesEl.append(
+      h("div.welcome", {
+        html: `<b>${esc(t("welcomeTitle"))}</b>${esc(t("welcomeBody"))}`,
+      }),
+    );
+  }
+  for (const m of messages) {
+    if (m.role === "user") messagesEl.append(h("div.msg-user", {}, m.text));
+    else if (m.role === "notice") messagesEl.append(h("div.notice", {}, m.text));
+    else if (m.role === "error") messagesEl.append(h("div.error-box", {}, m.text));
+    else {
+      const body = h("div.mie-body");
+      for (const b of m.blocks) {
+        if (b.type === "text") {
+          if (b.text.trim()) body.append(h("div.mie-text", { html: md(b.text) }));
+        } else if (b.type === "tool") body.append(toolCard(b));
+        else body.append(approvalCard(b));
+      }
+      const isLast = m === messages[messages.length - 1];
+      const waiting = m.blocks.some((b) => b.type === "approval" && b.status === "pending");
+      if (busy && isLast && !waiting && !m.blocks.some((b) => b.type === "text" && b.text.trim())) {
+        body.append(h("div.thinking", { html: `<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>${esc(t("thinking"))}` }));
+      }
+      messagesEl.append(h("div.msg-mie", {}, h("div.avatar", { html: CAT }), body));
+    }
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  // Nút vừa bấm bị vẽ lại thì focus rơi về body: đưa về ô nhập để gõ tiếp được.
+  if (document.activeElement === document.body || !document.activeElement) msgInput.focus();
+  sendBtn.innerHTML = busy ? ICON.stop : ICON.send;
+  sendBtn.classList.toggle("stop", busy);
+  sendBtn.setAttribute("aria-label", busy ? t("stop") : t("send"));
+}
+
+function renderChatSub() {
+  $("#chat-dot").className = "dot " + (claudeVersion ? "ok" : "bad");
+  const ver = claudeVersion ? t("claudeCode", { v: claudeVersion.split(" ")[0] }) : t("claudeMissing");
+  $("#chat-sub").textContent = `${ver} · ${sessionId ? t("sessionShort", { id: sessionId.slice(0, 8) }) : t("sessionNew")}`;
+}
+
+async function send(text: string) {
+  text = text.trim();
+  if (!text || busy) return;
+  messages.push({ role: "user", text }, { role: "mie", blocks: [] });
+  busy = true;
+  renderChat();
+  try {
+    await chatApi.send(text);
+  } catch (e) {
+    busy = false;
+    messages.push({ role: "error", text: String(e) });
+    renderChat();
+  }
+}
+
+/** Chuyển sang chat. `autoSend`: gửi luôn; không thì điền sẵn vào ô nhập. */
+function openChat(text: string, autoSend: boolean) {
+  qInput.value = "";
+  showView("chat");
+  if (autoSend && text) send(text);
+  else {
+    msgInput.value = text;
+    msgInput.focus();
+    msgInput.setSelectionRange(text.length, text.length);
+  }
+}
+
+async function newSession() {
+  if (busy) await chatApi.stop();
+  await chatApi.newSession();
+  sessionId = null;
+  messages.length = 0;
+  busy = false;
+  renderChatSub();
+  showView("chat");
+}
+
+chatApi.onEvent((e: ChatEvent) => {
+  switch (e.type) {
+    case "session":
+      sessionId = e.id;
+      renderChatSub();
+      return;
+    case "delta": {
+      const m = lastMie();
+      const last = m.blocks[m.blocks.length - 1];
+      if (last && last.type === "text") last.text += e.text;
+      else m.blocks.push({ type: "text", text: e.text });
+      break;
+    }
+    case "tool":
+      lastMie().blocks.push({ type: "tool", id: e.id, name: e.name, input: e.input ?? {}, status: "running" });
+      break;
+    case "tool_result": {
+      const b = findBlock<ToolBlock>((x) => x.type === "tool" && x.id === e.id);
+      if (!b) break;
+      b.status = e.isError ? "err" : "ok";
+      try {
+        const r = JSON.parse(e.text);
+        b.result = r;
+        b.summary = r.summary;
+      } catch {
+        b.summary = e.text.split("\n")[0].slice(0, 160);
+      }
+      break;
+    }
+    case "done": {
+      busy = false;
+      const m = lastMie();
+      if (e.isError) messages.push({ role: "error", text: e.text || t("claudeErr") });
+      else if (!m.blocks.some((b) => b.type === "text" && b.text.trim()) && e.text) m.blocks.push({ type: "text", text: e.text });
+      break;
+    }
+    case "notice":
+      messages.push({ role: "notice", text: e.text }, { role: "mie", blocks: [] });
+      break;
+    case "error":
+      busy = false;
+      messages.push({ role: "error", text: e.text });
+      break;
+    case "stopped":
+      busy = false;
+      messages.push({ role: "notice", text: t("stopped") });
+      break;
+  }
+  renderChat();
+});
+
+// Claude xin chạy lệnh: hiện thẻ duyệt trong chat và đưa người dùng tới đó.
+approvalApi.onRequest((req) => {
+  lastMie().blocks.push({ type: "approval", req, status: "pending" });
+  play("reminder");
+  if (currentView !== "chat") showView("chat");
+  else renderChat();
+});
+approvalApi.onDone(({ id, allowed }) => {
+  const b = findBlock<ApprovalBlock>((x) => x.type === "approval" && x.req.id === id);
+  if (b) b.status = allowed ? "allowed" : "denied";
+  renderChat();
+});
+const hasPendingApproval = () =>
+  messages.some((m) => m.role === "mie" && m.blocks.some((b) => b.type === "approval" && b.status === "pending"));
+
+$<HTMLFormElement>("#composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (busy) {
+    chatApi.stop();
+    return;
+  }
+  const text = msgInput.value;
+  msgInput.value = "";
+  send(text);
+});
+
+$("#chat-back").addEventListener("click", () => setMode("all"));
+$("#chat-new").addEventListener("click", () => newSession());
+$("#chat-dir").addEventListener("click", () => chatApi.openDir());
+
+// ---------- Dữ liệu ----------
+function onData() {
+  renderCounts();
+  if (currentView === "search") renderSearch();
+}
+
+api.onChanged((t) => {
+  tasks = t;
+  onData();
+});
+historyApi.onChanged((x) => {
+  history = x;
+  onData();
+});
+eventsApi.onChanged((x) => {
+  events = x;
+  onData();
+});
+jobsApi.onChanged((x) => {
+  jobs = x;
+  onData();
+});
+
+async function refresh() {
+  [tasks, history, events, jobs] = await Promise.all([api.list(), historyApi.list(), eventsApi.list(), jobsApi.list()]);
+  onData();
+}
+
+// ---------- Mở launcher ----------
+windowApi.onLauncherShown((view: LauncherView) => {
+  refresh();
+  if (hasPendingApproval()) {
+    showView("chat");
+    return;
+  }
+  if (view === "search") {
+    // Phím tắt: luôn về ô tìm kiếm, chọn sẵn chữ cũ để gõ đè.
+    mode = "all";
+    $("#mode-chip").hidden = true;
+    showView("search");
+    qInput.select();
+  } else if (view === "previous") {
+    showView(currentView);
+  } else {
+    showView(view);
+  }
+});
+
+// ---------- Khởi động ----------
+applyDom();
+// Ngôn ngữ trong settings.json khác bản lưu tạm → tải lại cửa sổ theo ngôn ngữ mới.
+syncLanguage(
+  () => settingsApi.get().then((x) => x.language),
+  (fn) => settingsApi.onChanged((x) => fn(x.language)),
+);
+for (const [name, view] of Object.entries(TOOL_VIEWS)) view.init($(`#view-${name}`));
+chatApi
+  .status()
+  .then((v) => (claudeVersion = v))
+  .catch(() => (claudeVersion = ""))
+  .finally(() => {
+    renderStatus();
+    renderChatSub();
+  });
+chatApi.info().then((i) => {
+  sessionId = i.session;
+  renderChatSub();
+});
+sendBtn.innerHTML = ICON.send;
+refresh();
+showView("search");

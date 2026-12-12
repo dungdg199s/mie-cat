@@ -1,0 +1,77 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+#cat {
+  position: absolute;
+  /* Canvas gốc 280x200, nhưng hình mèo chỉ chiếm ~38% x 40% ở giữa-dưới.
+     Phóng canvas lên để mèo cao ~110px và đặt chân mèo sát đáy cửa sổ. */
+  bottom: -36px;
+  left: 50%;
+  transform: translateX(-56%);
+  width: 285px;
+  height: 204px;
+  cursor: grab;
+}
+
+#cat:active {
+  cursor: grabbing;
+}
+
+/* Tới giờ nhắc: mèo nhún nhảy cho bạn chú ý. */
+#cat.alert {
+  animation: hop 0.6s ease-in-out infinite;
+}
+
+@keyframes hop {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -10px;
+  }
+}
+
+.bubble {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  max-width: 190px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #fff;
+  color: #222;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.9);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-bottom: 0;
+  border-top-color: #fff;
+}
+
+.bubble.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}

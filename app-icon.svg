@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Icon app Mie: đầu mèo đen trên nền kem, vòng cổ cam -->
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="#fffaf3"/>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="none" stroke="#eadfd2" stroke-width="16"/>
+  <path d="M232 214 L392 376 L632 376 L792 214 L792 560 A280 280 0 0 1 232 560 Z" fill="#2b2622"/>
+  <ellipse cx="402" cy="566" rx="46" ry="56" fill="#fffaf3"/>
+  <ellipse cx="622" cy="566" rx="46" ry="56" fill="#fffaf3"/>
+  <circle cx="414" cy="578" r="22" fill="#2b2622"/>
+  <circle cx="634" cy="578" r="22" fill="#2b2622"/>
+  <path d="M488 666 L536 666 L512 694 Z" fill="#e0803a"/>
+  <path d="M300 812 Q512 900 724 812" fill="none" stroke="#e0803a" stroke-width="40" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal permissions for the cat window and the launcher: listen to app events and drag the cat. App commands are defined in src/*.rs.",
+  "windows": [
+    "main",
+    "launcher"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging"
+  ]
+}
