@@ -91,7 +91,11 @@ struct Internal {
 
 impl Backend for Internal {
     fn tools(&self) -> Result<Value, String> {
-        Ok(tools::definitions())
+        let mut list = tools::definitions();
+        if let Value::Array(items) = &mut list {
+            items.push(crate::permissions::definition());
+        }
+        Ok(list)
     }
     fn call(&self, name: &str, args: &Value) -> Result<Value, String> {
         bridge_request(

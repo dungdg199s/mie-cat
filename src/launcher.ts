@@ -570,12 +570,21 @@ function md(src: string): string {
   return out.join("");
 }
 
+/** Thư mục làm việc của Mie: đường dẫn trong đó hiện dạng tương đối cho gọn. */
+let workDir = "";
+const shortPath = (p: string) =>
+  workDir && p.toLowerCase().startsWith(workDir.toLowerCase() + "\\") ? p.slice(workDir.length + 1) : p;
+
+/** Tool có sẵn của Claude Code: kết quả là chữ thô, nên tiêu đề lấy từ đầu vào. */
+const BUILTIN_TOOLS = new Set(["Read", "Write", "Edit", "Glob", "Grep", "PowerShell", "WebSearch", "WebFetch"]);
+
 function toolTitle(b: ToolBlock): string {
   const name = shortTool(b.name);
   if (b.undone) return t("undone", { s: b.summary ?? "" });
-  if (b.status !== "running" && b.summary) return b.summary;
+  const builtin = BUILTIN_TOOLS.has(name);
+  if (b.status !== "running" && b.summary && !(builtin && b.status === "ok")) return b.summary;
   const i = b.input;
-  const detail = String(i.text ?? i.title ?? i.name ?? i.url ?? i.path ?? i.query ?? i.command ?? "");
+  const detail = shortPath(String(i.text ?? i.title ?? i.name ?? i.url ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.description ?? i.command ?? ""));
   const label = toolLabel(name);
   return `${label}${detail ? `: ${detail}` : ""}${b.status === "running" ? "…" : ""}`;
 }
@@ -887,6 +896,7 @@ chatApi
   });
 chatApi.info().then((i) => {
   sessionId = i.session;
+  workDir = i.dir;
   renderChatSub();
 });
 sendBtn.innerHTML = ICON.send;

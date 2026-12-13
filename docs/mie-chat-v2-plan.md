@@ -108,9 +108,12 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
 ## Giai đoạn (từ dễ tới khó)
 
 1. **Tool điều khiển addon** (mục 4): mở app, thêm / gỡ gadget, bật / tắt, đọc / đổi cài đặt addon.
-2. **Workspace + quyền**: cấu trúc thư mục, `MIE.md`, `.claude\settings.json`, mở `Read/Write/Edit/Glob/Grep`,
-   PowerShell và đọc ngoài workspace qua thẻ duyệt (`mie.approve` cho `--permission-prompt-tool`), system prompt mới
-   (bỏ câu "không sửa được file"), tự dọn `temp\`.
+2. ✅ **Workspace + quyền** (đã làm): `inbox\`, `temp\` (tự dọn sau 7 ngày), `outputs\`, `knowledge\`; Mie có
+   `Read/Write/Edit/Glob/Grep/PowerShell`, chạy `acceptEdits` trong thư mục làm việc và
+   `--permission-prompt-tool mcp__mie__approve` (`permissions.rs`): đọc thư mục app thì cho luôn, đọc chỗ khác thì
+   thẻ duyệt (đã duyệt thì đọc tiếp được tới hết phiên), ghi ra ngoài thì từ chối, PowerShell luôn thẻ duyệt (luật
+   `ask` trong `--settings`). Cấu hình do app ghi (`mcp.json`, system prompt, quyền) nằm ở `mie-run\` ngoài thư mục
+   làm việc; chỉ nạp cài đặt `user` của Claude Code. Thay cho `MIE.md`, sơ đồ thư mục nằm trong system prompt.
 3. **Knowledge + skill**: quy tắc ghi nhớ, trang Kiến thức, chip "Đã thêm skill", nút Gọn phiên, lưu trước khi sang
    phiên mới.
 4. **File + ảnh**: đính kèm / dán / kéo thả vào chat, `inbox\`, `read_office`, `write_xlsx` / `write_docx`, thẻ

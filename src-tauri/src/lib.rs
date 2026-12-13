@@ -7,6 +7,7 @@ mod events;
 mod history;
 mod i18n;
 mod mcp;
+mod permissions;
 mod public_mcp;
 mod schedule;
 mod settings;

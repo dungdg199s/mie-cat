@@ -88,7 +88,11 @@ preferences... Mie reads this file on every chat.
 ";
 
 pub struct ChatState {
+    /// Thư mục làm việc của Mie (cwd của Claude): Mie đọc / ghi tự do trong đây.
     dir: PathBuf,
+    /// Cấu hình do app ghi (mcp.json, system prompt, quyền): nằm ngoài thư mục làm việc để Mie
+    /// không tự sửa được.
+    run_dir: PathBuf,
     mcp_config: PathBuf,
     session: Mutex<Option<String>>,
     child: Mutex<Option<Child>>,
@@ -130,8 +134,21 @@ pub fn setup(app_data: &Path, bridge: &Bridge) -> std::io::Result<ChatState> {
     if replace {
         fs::write(&md, USER_NOTES_TEMPLATE)?;
     }
+    for sub in WORK_DIRS {
+        fs::create_dir_all(dir.join(sub))?;
+    }
+    clean_temp(&dir.join("temp"));
+    // Bản cũ để cấu hình trong thư mục làm việc: dời ra ngoài.
+    let _ = fs::remove_file(dir.join("mcp.json"));
+    let _ = fs::remove_file(dir.join(".mie-system.md"));
+    let run_dir = app_data.join("mie-run");
+    fs::create_dir_all(&run_dir)?;
+    fs::write(
+        run_dir.join("permissions.json"),
+        serde_json::to_string_pretty(&permission_settings()).unwrap_or_default(),
+    )?;
     let exe = std::env::current_exe()?;
-    let mcp_config = dir.join("mcp.json");
+    let mcp_config = run_dir.join("mcp.json");
     let cfg = json!({
         "mcpServers": {
             "mie": {
@@ -151,10 +168,47 @@ pub fn setup(app_data: &Path, bridge: &Bridge) -> std::io::Result<ChatState> {
         .filter(|s| !s.is_empty());
     Ok(ChatState {
         dir,
+        run_dir,
         mcp_config,
         session: Mutex::new(session),
         child: Mutex::new(None),
         stopping: AtomicBool::new(false),
+    })
+}
+
+/// Thư mục con của thư mục làm việc (ý nghĩa ghi trong system prompt).
+const WORK_DIRS: [&str; 4] = ["inbox", "temp", "outputs", "knowledge"];
+
+/// File trong `temp\` cũ hơn chừng này ngày thì dọn lúc mở app.
+const TEMP_DAYS: u64 = 7;
+
+fn clean_temp(dir: &Path) {
+    let max_age = std::time::Duration::from_secs(TEMP_DAYS * 24 * 3600);
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > max_age);
+        if old {
+            let p = entry.path();
+            let _ = if p.is_dir() {
+                fs::remove_dir_all(&p)
+            } else {
+                fs::remove_file(&p)
+            };
+        }
+    }
+}
+
+/// Luật quyền nạp bằng `--settings`. `ask` thắng `allow` của người dùng, nên lệnh PowerShell nào
+/// cũng phải qua thẻ duyệt (`permissions::decide`).
+fn permission_settings() -> Value {
+    json!({
+        "permissions": {
+            "ask": ["PowerShell", "Bash"]
+        }
     })
 }
 
@@ -240,11 +294,21 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
         .arg("--mcp-config")
         .arg(&state.mcp_config)
         .arg("--strict-mcp-config")
-        .args(["--tools", "WebSearch,WebFetch"])
+        // File trong thư mục làm việc: tự do (acceptEdits). Việc khác cần xin phép thì Claude Code
+        // gọi tool `approve` của Mie (permissions.rs): tự cho, từ chối hoặc hiện thẻ duyệt.
+        .args([
+            "--tools",
+            "Read,Write,Edit,Glob,Grep,PowerShell,WebSearch,WebFetch",
+        ])
         .args(["--allowedTools", "mcp__mie", "WebSearch", "WebFetch"])
-        .args(["--permission-mode", "dontAsk"]);
+        .args(["--permission-mode", "acceptEdits"])
+        .args(["--permission-prompt-tool", "mcp__mie__approve"])
+        // Chỉ nạp cài đặt của người dùng (không nạp settings trong thư mục làm việc: Mie ghi được ở đó).
+        .args(["--setting-sources", "user"])
+        .arg("--settings")
+        .arg(state.run_dir.join("permissions.json"));
     // Hướng dẫn chính của Mie theo ngôn ngữ đang chọn (CLAUDE.md là ghi chú riêng của người dùng).
-    let sys = state.dir.join(".mie-system.md");
+    let sys = state.run_dir.join("system.md");
     fs::write(&sys, system_prompt()).map_err(|e| format!("Cannot write system prompt: {e}"))?;
     cmd.arg("--append-system-prompt-file").arg(&sys);
     if let Some(sid) = &resume {
@@ -442,6 +506,7 @@ pub fn chat_stop(state: State<ChatState>) {
 #[tauri::command]
 pub fn chat_new_session(state: State<ChatState>) {
     state.set_session(None);
+    crate::permissions::reset();
 }
 
 #[tauri::command]

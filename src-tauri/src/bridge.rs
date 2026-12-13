@@ -111,9 +111,14 @@ fn handle(app: &AppHandle, stream: TcpStream, expected: &str) -> std::io::Result
                 if constant_time_eq(token.as_bytes(), expected.as_bytes()) {
                     let tool = req.get("tool").and_then(Value::as_str).unwrap_or_default();
                     let args = req.get("args").cloned().unwrap_or(json!({}));
-                    match tools::run(app, tool, &args, "claude") {
-                        Ok(result) => json!({ "ok": true, "result": result }),
-                        Err(error) => json!({ "ok": false, "error": error }),
+                    // Lời xin phép của Claude Code (chỉ Claude trong Mie, không có ở MCP công khai).
+                    if tool == crate::permissions::TOOL {
+                        json!({ "ok": true, "result": crate::permissions::decide(app, &args) })
+                    } else {
+                        match tools::run(app, tool, &args, "claude") {
+                            Ok(result) => json!({ "ok": true, "result": result }),
+                            Err(error) => json!({ "ok": false, "error": error }),
+                        }
                     }
                 } else {
                     json!({ "ok": false, "error": "invalid token" })
