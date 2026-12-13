@@ -402,7 +402,14 @@ export const addonsApi = {
   dropZip: (path: string): Promise<void> => invoke("addon_drop_zip", { path }),
   migrate: (id: string): Promise<void> => invoke("addon_migrate", { id }),
   migrateUndo: (id: string): Promise<void> => invoke("addon_migrate_undo", { id }),
-  create: (kind: "skin" | "theme", name: string): Promise<string> => invoke("addon_create", { kind, name }),
+  create: (kind: "skin" | "theme" | "app", name: string): Promise<string> => invoke("addon_create", { kind, name }),
+  /** Open an app add-on in its own window (focus it if already open). */
+  openApp: (id: string): Promise<void> => invoke("open_addon_app", { id }),
+  appInfo: (id: string): Promise<{ id: string; name: Json; icon: string | null; resizable: boolean }> => invoke("addon_app_info", { id }),
+  appShown: (): Promise<void> => (inTauri ? invoke("addon_app_shown") : off(undefined)),
+  /** An app / gadget asks the cat: say, mood or action (rate limited in Rust). */
+  cat: (id: string, op: "say" | "mood" | "action", params: Record<string, unknown>): Promise<void> =>
+    inTauri ? invoke("addon_cat", { id, op, params }) : off(undefined),
   /** Add-on list or files changed. `dev`: a file was edited (dev mode); `ids` empty = maybe all. */
   onChanged: (fn: (e: { ids: string[]; dev: boolean }) => void): Promise<() => void> =>
     inTauri ? listen<{ ids: string[]; dev: boolean }>("addons-changed", (e) => fn(e.payload)) : off(() => {}),

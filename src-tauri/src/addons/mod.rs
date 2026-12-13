@@ -17,6 +17,7 @@ pub mod manifest;
 pub mod protocol;
 pub mod theme;
 pub mod watch;
+pub mod window;
 
 use std::collections::HashMap;
 use std::fs;
@@ -37,7 +38,7 @@ const SKINS_README: &str = include_str!("../../../docs/addons.md");
 const SDK_DTS: &str = include_str!("../../addon-sdk/mie-sdk.d.ts");
 
 /// File mẫu ghi vào thư mục addons (đường dẫn tương đối, nội dung).
-const EXAMPLES: [(&str, &[u8]); 10] = [
+const EXAMPLES: [(&str, &[u8]); 18] = [
     ("README.md", SKINS_README.as_bytes()),
     ("mie-sdk.d.ts", SDK_DTS.as_bytes()),
     (
@@ -72,6 +73,38 @@ const EXAMPLES: [(&str, &[u8]); 10] = [
         "mochi/sounds/purr.wav",
         include_bytes!("../../addon-sdk/examples/mochi/sounds/purr.wav"),
     ),
+    (
+        "game-2048/manifest.json",
+        include_bytes!("../../addon-sdk/examples/game-2048/manifest.json"),
+    ),
+    (
+        "game-2048/index.js",
+        include_bytes!("../../addon-sdk/examples/game-2048/index.js"),
+    ),
+    (
+        "game-2048/game.css",
+        include_bytes!("../../addon-sdk/examples/game-2048/game.css"),
+    ),
+    (
+        "game-2048/icon.svg",
+        include_bytes!("../../addon-sdk/examples/game-2048/icon.svg"),
+    ),
+    (
+        "theme-forest/manifest.json",
+        include_bytes!("../../addon-sdk/examples/theme-forest/manifest.json"),
+    ),
+    (
+        "theme-forest/theme.css",
+        include_bytes!("../../addon-sdk/examples/theme-forest/theme.css"),
+    ),
+    (
+        "theme-night/manifest.json",
+        include_bytes!("../../addon-sdk/examples/theme-night/manifest.json"),
+    ),
+    (
+        "theme-night/theme.css",
+        include_bytes!("../../addon-sdk/examples/theme-night/theme.css"),
+    ),
 ];
 const EXAMPLES_EXTRA: [(&str, &[u8]); 1] = [(
     "mochi/sounds/whoosh.wav",
@@ -79,7 +112,7 @@ const EXAMPLES_EXTRA: [(&str, &[u8]); 1] = [(
 )];
 
 /// Mẫu cho nút "Tạo addon mới": (type, [(file, nội dung)]); `__ID__` / `__NAME__` được thay.
-const TEMPLATES: [(&str, &[(&str, &str)]); 2] = [
+const TEMPLATES: [(&str, &[(&str, &str)]); 3] = [
     (
         "skin",
         &[
@@ -94,6 +127,23 @@ const TEMPLATES: [(&str, &[(&str, &str)]); 2] = [
             (
                 "cat.css",
                 include_str!("../../addon-sdk/templates/skin/cat.css"),
+            ),
+        ],
+    ),
+    (
+        "app",
+        &[
+            (
+                "manifest.json",
+                include_str!("../../addon-sdk/templates/app/manifest.json"),
+            ),
+            (
+                "index.js",
+                include_str!("../../addon-sdk/templates/app/index.js"),
+            ),
+            (
+                "app.css",
+                include_str!("../../addon-sdk/templates/app/app.css"),
             ),
         ],
     ),
@@ -145,7 +195,7 @@ fn state_path(app: &AppHandle) -> Option<PathBuf> {
         .map(|d| d.join("addons.json"))
 }
 
-fn data_dir_of(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn data_dir_of(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     if !valid_id(id) {
         return Err("bad addon id".into());
     }
@@ -214,10 +264,26 @@ fn has_permission(app: &AppHandle, id: &str, perm: &str) -> bool {
 
 /// Báo mọi cửa sổ danh sách / file addon đã đổi. `dev`: do chế độ dev phát hiện file sửa.
 pub fn notify_changed(app: &AppHandle, ids: Vec<String>, dev: bool) {
+    crate::rebuild_tray_menu(app);
     let _ = app.emit(
         "addons-changed",
         serde_json::json!({ "ids": ids, "dev": dev }),
     );
+}
+
+/// App đang bật, cho menu khay: (id, tên hiển thị), xếp theo tên.
+pub fn enabled_apps(app: &AppHandle) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = scan(app)
+        .into_iter()
+        .filter(|a| a.kind == AddonType::App && a.enabled && a.error.is_none())
+        .map(|a| {
+            let name = display_name(&a.name);
+            let name = if name.is_empty() { a.id.clone() } else { name };
+            (a.id, name)
+        })
+        .collect();
+    v.sort_by_key(|(_, n)| n.to_lowercase());
+    v
 }
 
 // ---------- Chuẩn bị thư mục ----------
@@ -310,7 +376,8 @@ pub fn install_examples(app: &AppHandle) {
             let _ = fs::create_dir_all(parent);
         }
         let write = match fs::read(&path) {
-            Err(_) => true,
+            // Đã từng ghi mà giờ mất: người dùng gỡ mẫu này, đừng ghi lại.
+            Err(_) => !marks.contains_key(*rel),
             Ok(current) => {
                 let untouched = first_run
                     || marks.get(*rel).and_then(Value::as_str)
@@ -532,6 +599,9 @@ pub fn set_addon_enabled(app: AppHandle, id: String, enabled: bool) -> Result<()
             s.disabled.insert(id.clone());
         }
     })?;
+    if !enabled {
+        window::close(&app, &id);
+    }
     notify_changed(&app, vec![id], false);
     Ok(())
 }
@@ -567,6 +637,7 @@ pub fn set_addon_permissions(
 #[tauri::command]
 pub fn uninstall_addon(app: AppHandle, id: String, keep_data: bool) -> Result<(), String> {
     let dir = addon_path(&app, &id).ok_or("addon not found")?;
+    window::close(&app, &id);
     fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))?;
     // Còn bản trong `cats\` cũ thì xoá luôn để addon không "sống lại".
     if let Some(old) = legacy_dir(&app).map(|d| d.join(&id))
@@ -650,7 +721,7 @@ pub fn addon_settings_set(
     Ok(saved)
 }
 
-fn display_name(name: &Value) -> String {
+pub(crate) fn display_name(name: &Value) -> String {
     match name {
         Value::String(s) => s.clone(),
         Value::Object(o) => {
@@ -993,7 +1064,7 @@ fn fold_ascii(s: &str) -> String {
         .collect()
 }
 
-/// Tạo thư mục addon mới từ mẫu (`kind`: skin | theme), trả về id.
+/// Tạo thư mục addon mới từ mẫu (`kind`: skin | app | theme), trả về id.
 #[tauri::command]
 pub fn addon_create(app: AppHandle, kind: String, name: String) -> Result<String, String> {
     let files = TEMPLATES

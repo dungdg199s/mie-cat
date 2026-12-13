@@ -5,7 +5,7 @@
 // (storage, notify, clipboard) on behalf of the add-on: the add-on id comes from the host, never from
 // the add-on itself.
 import type { CatAction, CatHooks, CatView, Mood } from "./cat";
-import { addonsApi, parseThemeVars, settingsApi, type Json } from "../api";
+import { ADDON_ORIGIN, forwardChanges, initMessage, serveRpc } from "../addon-host";
 import { audioVolume, onAudioVolume } from "../sound";
 
 export interface SkinInfo {
@@ -18,43 +18,11 @@ export interface SkinInfo {
   height: number;
 }
 
-/** Base URL of the miecat:// protocol (Windows/Android use http://<scheme>.localhost). */
-export const SKIN_BASE = /Windows|Android/i.test(navigator.userAgent) ? "http://miecat.localhost" : "miecat://localhost";
+/** Base URL of the miecat:// protocol. */
+export const SKIN_BASE = ADDON_ORIGIN;
 
 const SOUNDS = new Set(["mew", "meow", "done", "reminder", "event"]);
 const READY_TIMEOUT_MS = 8000;
-
-/** Theme for add-ons: id + variables. */
-async function currentTheme(): Promise<{ id: string; vars: Record<string, string> }> {
-  try {
-    const [s, css] = await Promise.all([settingsApi.get(), addonsApi.themeCss()]);
-    return { id: s.theme ?? "", vars: parseThemeVars(css) };
-  } catch {
-    return { id: "", vars: {} };
-  }
-}
-
-type Rpc = { id: number; method: string; params: Record<string, unknown> };
-
-/** Answer one SDK call for add-on `id`. */
-async function answer(id: string, rpc: Rpc): Promise<unknown> {
-  const p = rpc.params ?? {};
-  const key = typeof p.key === "string" ? p.key : undefined;
-  switch (rpc.method) {
-    case "storage.get":
-    case "storage.set":
-    case "storage.remove":
-    case "storage.keys":
-    case "storage.clear":
-      return addonsApi.storage(id, rpc.method.slice(8), key, (p.value ?? null) as Json);
-    case "notify":
-      return addonsApi.notify(id, String(p.text ?? ""));
-    case "clipboard.write":
-      return addonsApi.clipboardWrite(id, String(p.text ?? ""));
-    default:
-      throw new Error(`Unknown call: ${rpc.method}`);
-  }
-}
 
 export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: CatHooks = {}): CatView {
   container.style.width = `${info.width}px`;
@@ -96,17 +64,9 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
     const m = e.data as Record<string, unknown>;
     switch (m.type) {
       case "hello":
-        Promise.all([addonsApi.settingsGet(info.id).catch(() => ({})), currentTheme()]).then(([settings, theme]) => {
+        initMessage(info.id, hooks.lang ?? "en", info.width, info.height).then((init) => {
           if (destroyed) return;
-          post({
-            type: "init",
-            lang: hooks.lang ?? "en",
-            width: info.width,
-            height: info.height,
-            base: `/addons/${encodeURIComponent(info.id)}/`,
-            settings,
-            theme,
-          });
+          post(init);
           post({ type: "audio", volume: audioVolume() });
           post({ type: "mood", mood });
         });
@@ -137,15 +97,9 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
       case "sound":
         if (typeof m.name === "string" && SOUNDS.has(m.name)) hooks.sound?.(m.name);
         break;
-      case "rpc": {
-        const rpc = m as unknown as Rpc;
-        if (typeof rpc.id !== "number" || typeof rpc.method !== "string") break;
-        answer(info.id, rpc).then(
-          (result) => post({ type: "rpc-result", id: rpc.id, ok: true, result: result ?? null }),
-          (err) => post({ type: "rpc-result", id: rpc.id, ok: false, error: String(err?.message ?? err) }),
-        );
+      case "rpc":
+        serveRpc(info.id, m, post);
         break;
-      }
       case "error":
         hooks.onError?.(String(m.message ?? "error").slice(0, 300), !ready);
         break;
@@ -155,16 +109,7 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
   // Skins play their own sound files inside the frame, at the app's volume (0 when sound is off).
   const offVolume = onAudioVolume((volume) => post({ type: "audio", volume }));
   // Changes made elsewhere (another window, the Add-ons page) reach the add-on.
-  const unlisten: Promise<() => void>[] = [
-    addonsApi.onStorage((e) => e.id === info.id && post({ type: "storage", key: e.key, value: e.value })),
-    addonsApi.onSettings((e) => e.id === info.id && post({ type: "settings", values: e.values })),
-  ];
-  let lastThemeId: string | null = null;
-  settingsApi.onChanged((s) => {
-    if (destroyed || s.theme === lastThemeId) return;
-    lastThemeId = s.theme;
-    currentTheme().then((theme) => !destroyed && post({ type: "theme", theme }));
-  });
+  const stopForwarding = forwardChanges(info.id, post);
 
   return {
     setMood(next) {
@@ -204,7 +149,7 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
       window.clearTimeout(readyTimer);
       window.removeEventListener("message", onMessage);
       offVolume();
-      unlisten.forEach((p) => p.then((f) => f()));
+      stopForwarding();
       frame.remove();
     },
   };

@@ -70,13 +70,7 @@ function showView(v: View) {
   for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
-    const nav = b.dataset.nav;
-    const active = nav === v || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
-    b.classList.toggle("active", active);
-    if (active) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  }
+  markRail(v);
   $("#hints-keys").hidden = v !== "search";
   if (v === "search") {
     renderSearch();
@@ -87,6 +81,17 @@ function showView(v: View) {
   } else {
     TOOL_VIEWS[v].render();
     TOOL_VIEWS[v].focus();
+  }
+}
+
+function markRail(v: View) {
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
+    const nav = b.dataset.nav;
+    const appsTab = v === "addons" && addonsView.currentTab() === "app";
+    const active = (nav === v && !(nav === "addons" && appsTab)) || (nav === "apps" && appsTab) || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   }
 }
 
@@ -102,10 +107,15 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav
     const nav = b.dataset.nav!;
     if (nav === "search") setMode("all");
     else if (nav === "history") setMode("history");
-    else showView(nav as View);
+    else if (nav === "apps") {
+      addonsView.selectTab("app");
+      showView("addons");
+    } else showView(nav as View);
   });
 }
 $("#mode-clear").addEventListener("click", () => setMode("all"));
+// Đổi tab trong trang Addon → nút App / Addon trên rail sáng đúng.
+addonsView.onTabChange(() => markRail(currentView));
 // Bấm logo con mèo: mở trang Addon ở tab chọn mèo.
 $("#logo-btn").addEventListener("click", () => {
   addonsView.selectTab("skin");

@@ -2,7 +2,7 @@
 //! chỉ lấy các biến trong danh sách cho phép, giá trị đã lọc, rồi dựng lại `:root { ... }`.
 
 /// Biến theme được phép đổi (khớp `src/launcher.css`).
-pub const THEME_VARS: [&str; 15] = [
+pub const THEME_VARS: [&str; 17] = [
     "--bg",
     "--rail",
     "--side",
@@ -18,6 +18,8 @@ pub const THEME_VARS: [&str; 15] = [
     "--ok-soft",
     "--err",
     "--err-soft",
+    "--surface",
+    "--on-accent",
 ];
 
 /// Giá trị màu an toàn: không `url(`, không ký tự thoát khỏi khai báo, độ dài hợp lý.

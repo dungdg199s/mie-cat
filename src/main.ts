@@ -127,6 +127,27 @@ if (inTauri)
     cat.emit(name, e.payload.data ?? {});
   });
 
+// App / gadget của addon nhờ mèo (Rust đã kiểm tra và giới hạn tần suất).
+let moodTimer: number | undefined;
+if (inTauri)
+  void listen<{ op: string; text?: string; mood?: string; ms?: number; id?: string }>("cat-command", (e) => {
+    const c = e.payload;
+    wake();
+    if (c.op === "say" && c.text) hooks.say?.(c.text, c.ms ?? 3000);
+    else if (c.op === "mood" && c.mood && !alerting.length) {
+      window.clearTimeout(moodTimer);
+      const mood = c.mood as Parameters<CatView["setMood"]>[0];
+      if (mood === "happy") cat.pet();
+      else {
+        cat.setMood(mood);
+        moodTimer = window.setTimeout(() => cat.getMood() === mood && cat.setMood("idle"), c.ms ?? 2000);
+      }
+    } else if (c.op === "action" && c.id) {
+      if (cat.getMood() === "sleep") cat.setMood("idle");
+      cat.doAction(c.id);
+    }
+  });
+
 // Skin có hành động riêng: launcher bấm nút → chạy; lúc rảnh thì thỉnh thoảng tự làm một cái.
 if (inTauri) void listen<string>("cat-action", (e) => {
   wake();

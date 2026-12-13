@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mie — app lab</title>
+    <!-- Dev-only page to try an app add-on without the desktop app:
+         `npm run dev` → http://localhost:1420/app-lab.html?app=game-2048
+         ?app=<id> runs src-tauri/addon-sdk/examples/<id>/, ?app=template the starter template,
+         ?app=/some/folder any app folder served by Vite. Storage lives in localStorage. -->
+    <link rel="stylesheet" href="/__sdk/ui.css" />
+    <style>
+      body.lab { margin: 0; padding: 16px 20px; background: #f3ede4; font-family: "Segoe UI", system-ui, sans-serif; }
+      .lab header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+      .lab h1 { font-size: 16px; margin: 0 12px 0 0; }
+      .lab .row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+      .win { border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.15); resize: both; display: flex; flex-direction: column; }
+      .bar { height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--rail); border-bottom: 1px solid var(--line); font-weight: 600; }
+      .bar .sub { color: var(--muted); font-weight: 400; }
+      .bar .sub:not(:empty)::before { content: "— "; }
+      .body { position: relative; flex: 1; background: var(--bg); color: var(--fg); overflow: hidden; }
+      #root { position: absolute; inset: 0; }
+      #log { width: 340px; height: 540px; margin: 0; padding: 10px; overflow: auto; background: #2b2622; color: #f3ede4; font: 12px/1.5 Consolas, monospace; border-radius: 8px; white-space: pre-wrap; }
+    </style>
+    <script type="module">
+      import { __dev } from "/__sdk.js";
+
+      const THEMES = {
+        "": {},
+        forest: { "--bg": "#f4f7f5", "--rail": "#e3ebe6", "--side": "#edf3ef", "--fg": "#1f2a24", "--muted": "#5d6e64", "--line": "#d5e0d9", "--line2": "#c6d4cb", "--hover": "#e6efe9", "--accent": "#2f7a5a", "--accent-soft": "#d6efe3" },
+        night: { "--bg": "#1f1b18", "--rail": "#2a2420", "--side": "#26211d", "--fg": "#f3ede4", "--fg2": "#e0d6ca", "--muted": "#a99d90", "--line": "#3a322c", "--line2": "#4a4038", "--hover": "#332b25", "--accent": "#f39a5a", "--accent-soft": "#4a2f1d" },
+      };
+      const params = new URLSearchParams(location.search);
+      const appId = params.get("app") || "game-2048";
+      const base = appId.startsWith("/") ? appId.replace(/\/$/, "") : appId === "template" ? "/src-tauri/addon-sdk/templates/app" : `/src-tauri/addon-sdk/examples/${appId}`;
+      const logEl = document.querySelector("#log");
+      const log = (...a) => (logEl.textContent += a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ") + "\n", (logEl.scrollTop = 1e9));
+
+      const storeKey = `app-lab:${appId}`;
+      const store = () => JSON.parse(localStorage.getItem(storeKey) || "{}");
+      let app;
+      window.addEventListener("message", (e) => {
+        const m = e.data;
+        if (m?.mie !== 1) return;
+        if (m.type === "title") return (document.querySelector(".bar .sub").textContent = m.text);
+        if (m.type === "close") return log("[close]");
+        if (m.type === "close-answer") return log("[close-answer]", m.ok);
+        if (m.type === "error") return log("[error]", m.message);
+        if (m.type === "say" || m.type === "sound") return log(`[${m.type}]`, m.text ?? m.name);
+        if (m.type !== "rpc") return;
+        const p = m.params ?? {};
+        const data = store();
+        let result = null;
+        if (m.method === "storage.get") result = data[p.key] ?? null;
+        else if (m.method === "storage.set") data[p.key] = p.value;
+        else if (m.method === "storage.remove") delete data[p.key];
+        else if (m.method === "storage.keys") result = Object.keys(data);
+        else if (m.method === "storage.clear") for (const k of Object.keys(data)) delete data[k];
+        localStorage.setItem(storeKey, JSON.stringify(data));
+        if (!m.method.startsWith("storage.get") && m.method !== "storage.keys") log(`[${m.method}]`, p);
+        __dev.settle({ id: m.id, ok: true, result });
+      });
+
+      function applyTheme(vars) {
+        const root = document.documentElement;
+        for (const p of [...root.style]) if (p.startsWith("--")) root.style.removeProperty(p);
+        for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+      }
+
+      const manifest = await (await fetch(`${base}/manifest.json`)).json();
+      const name = typeof manifest.name === "string" ? manifest.name : manifest.name?.en ?? appId;
+      document.querySelector(".bar .name").textContent = name;
+      const w = manifest.window ?? {};
+      const win = document.querySelector(".win");
+      win.style.width = `${w.width ?? 420}px`;
+      win.style.height = `${(w.height ?? 520) + 34}px`;
+      const { default: App } = await import(/* @vite-ignore */ `${base}/${manifest.entry ?? "index.js"}`);
+      const settings = Object.fromEntries((manifest.settings ?? []).map((d) => [d.key, d.default ?? null]));
+      app = new App(document.querySelector("#root"), { lang: params.get("lang") || "en", width: w.width ?? 420, height: w.height ?? 520, base: `${base}/`, type: "app", settings, theme: { id: "", vars: {} } });
+      app.volume = 0;
+      await app.mount();
+      log("[mounted]", name);
+      window.__app = app;
+
+      document.querySelector("#theme").addEventListener("change", (e) => {
+        const vars = THEMES[e.target.value];
+        applyTheme(vars);
+        app.theme = { id: e.target.value, vars };
+        app._events.emit("theme", app.theme);
+      });
+      document.querySelector("#close").addEventListener("click", async () => log("[onClose →]", await app.onClose()));
+      document.querySelector("#hide").addEventListener("click", () => app.onHide());
+      document.querySelector("#show").addEventListener("click", () => app.onShow());
+      document.querySelector("#reset").addEventListener("click", () => (localStorage.removeItem(storeKey), location.reload()));
+    </script>
+  </head>
+  <body class="lab">
+    <header>
+      <h1>Mie — app lab</h1>
+      <label>Theme <select id="theme"><option value="">Mie</option><option value="forest">Forest</option><option value="night">Night</option></select></label>
+      <button class="mie-btn small" id="show" type="button">onShow</button>
+      <button class="mie-btn small" id="hide" type="button">onHide</button>
+      <button class="mie-btn small" id="close" type="button">onClose</button>
+      <button class="mie-btn small danger" id="reset" type="button">Clear storage</button>
+    </header>
+    <div class="row">
+      <div class="win"><div class="bar"><span class="name"></span><span class="sub"></span></div><div class="body"><div id="root"></div></div></div>
+      <pre id="log"></pre>
+    </div>
+  </body>
+</html>

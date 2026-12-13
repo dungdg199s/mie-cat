@@ -362,10 +362,57 @@ export class MieCat extends MieAddon {
   }
 }
 
-// ---------- App / Gadget (windows come in later versions of Mie) ----------
+// ---------- App ----------
 
-/** An app: opens in its own window with Mie's title bar. */
-export class MieApp extends MieAddon {}
+/** Things an app or gadget can ask the cat to do (rate limited by Mie). */
+function catApi() {
+  return {
+    /** Speech bubble above the cat (max 120 characters, 0.5–10 s). */
+    say: (text, ms = 3000) => call("cat.say", { text: String(text).slice(0, 120), ms: Number(ms) || 3000 }),
+    /** Change the cat's mood for a while: "happy" | "alert" | "sleep" | "idle". */
+    mood: (mood, ms = 2000) => call("cat.mood", { mood: String(mood), ms: Number(ms) || 2000 }),
+    /** Run one of the current skin's actions (see its "actions"); does nothing if the skin has no such action. */
+    action: (id) => call("cat.action", { id: String(id) }),
+  };
+}
+
+/** An app: opens in its own window with Mie's title bar. Mie's UI kit (ui.css) is already loaded. */
+export class MieApp extends MieAddon {
+  constructor(root, ctx) {
+    super(root, ctx);
+    /** Talk to the cat: `this.cat.say("2048!")`, `this.cat.mood("happy", 3000)`, `this.cat.action("dance")`. */
+    this.cat = catApi();
+  }
+
+  /** Speech bubble above the cat (same as `this.cat.say`). */
+  say(text, ms = 3000) {
+    this.cat.say(text, ms).catch(() => {});
+  }
+
+  /** The window was shown / restored. */
+  onShow() {}
+
+  /** The window was minimized or hidden. */
+  onHide() {}
+
+  /**
+   * The user wants to close the window. Return false (or a Promise of false) to keep it open, for
+   * example to ask "Quit the game?" first; call `this.close()` later to close it.
+   */
+  onClose() {
+    return true;
+  }
+
+  /** Text after the app's name in the title bar ("" to clear). */
+  setTitle(text) {
+    send({ type: "title", text: String(text ?? "").slice(0, 80) });
+  }
+
+  /** Close the window (does not call `onClose`). */
+  close() {
+    send({ type: "close" });
+  }
+}
 
 /** A gadget: a small widget on the desktop. */
 export class MieGadget extends MieAddon {}
@@ -373,6 +420,7 @@ export class MieGadget extends MieAddon {}
 // ---------- Boot ----------
 
 let addon = null;
+let starting = false;
 let pendingVolume = null;
 
 function dispatchCat(c, name, d) {
@@ -403,7 +451,29 @@ function report(c) {
   }
 }
 
-function start(AddonClass, kind, m) {
+/** Apps and gadgets: Mie's UI kit and theme colors as CSS variables. */
+function loadUiKit() {
+  return new Promise((resolve) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = new URL("/__sdk/ui.css", import.meta.url).href;
+    link.onload = link.onerror = () => resolve();
+    document.head.append(link);
+  });
+}
+
+function applyTheme(theme) {
+  const root = document.documentElement;
+  for (const p of [...root.style]) if (p.startsWith("--")) root.style.removeProperty(p);
+  for (const [k, v] of Object.entries(theme?.vars ?? {})) if (/^--[a-z0-9-]+$/.test(k)) root.style.setProperty(k, String(v));
+}
+
+async function start(AddonClass, kind, m) {
+  const theme = m.theme && typeof m.theme === "object" ? m.theme : { id: "", vars: {} };
+  if (kind !== "skin") {
+    applyTheme(theme);
+    await loadUiKit();
+  }
   addon = new AddonClass(document.getElementById("root"), {
     lang: m.lang,
     width: m.width,
@@ -411,7 +481,7 @@ function start(AddonClass, kind, m) {
     base: typeof m.base === "string" ? m.base : "./",
     type: kind,
     settings: m.settings && typeof m.settings === "object" ? m.settings : {},
-    theme: m.theme && typeof m.theme === "object" ? m.theme : { id: "", vars: {} },
+    theme,
   });
   if (pendingVolume !== null) addon.volume = pendingVolume;
   Promise.resolve()
@@ -428,7 +498,10 @@ function start(AddonClass, kind, m) {
 function handle(AddonClass, kind, m) {
   if (m.type === "rpc-result") return settle(m);
   if (m.type === "init") {
-    if (!addon) start(AddonClass, kind, m);
+    if (!addon && !starting) {
+      starting = true;
+      start(AddonClass, kind, m).catch((e) => send({ type: "error", message: `start: ${e?.message ?? e}` }));
+    }
     return;
   }
   if (m.type === "audio") {
@@ -448,6 +521,7 @@ function handle(AddonClass, kind, m) {
     case "theme":
       if (m.theme && typeof m.theme === "object") {
         addon.theme = m.theme;
+        if (kind !== "skin") applyTheme(m.theme);
         addon._events.emit("theme", m.theme);
       }
       return;
@@ -462,6 +536,21 @@ function handle(AddonClass, kind, m) {
       addon._events.emit(name, data);
       return;
     }
+  }
+  if (addon instanceof MieApp) {
+    if (m.type === "show") addon.onShow();
+    else if (m.type === "hide") addon.onHide();
+    else if (m.type === "close-request")
+      Promise.resolve()
+        .then(() => addon.onClose())
+        .then(
+          (ok) => send({ type: "close-answer", ok: ok !== false }),
+          (e) => {
+            send({ type: "error", message: `onClose: ${e?.message ?? e}` });
+            send({ type: "close-answer", ok: true });
+          },
+        );
+    return;
   }
   if (!(addon instanceof MieCat)) return;
   if (m.type === "mood") {

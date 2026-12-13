@@ -101,6 +101,11 @@ Problems to solve:
 - [ ] Chia sẻ dữ liệu giữa các addon (v2: cách ly hoàn toàn).
 - [ ] Ghi vào dữ liệu của Mie từ addon (v2: chỉ đọc task/lịch; ghi phải qua tool + thẻ duyệt).
 - [ ] Ký số / xác minh tác giả addon.
+- [ ] **Autocomplete cho SDK chưa chạy:** TypeScript coi `"/__sdk.js"` là đường dẫn tương đối nên
+      `declare module "/__sdk.js"` trong `mie-sdk.d.ts` không có tác dụng. Hướng sửa: import map trong trang
+      `/__frame/<id>` (`"mie-sdk"` → `/__sdk.js`, CSP dùng hash) rồi khai báo `declare module "mie-sdk"`; vẫn giữ
+      `"/__sdk.js"` cho addon cũ.
+- [ ] Gỡ addon mẫu (ginger, mochi, game-2048) giờ không bị cài lại; cần nút "Cài lại mẫu" trong trang Addon.
 
 ## UI kit mở rộng (App)
 - [ ] Bộ component JS đầy đủ: dialog, tab, list ảo, toast, menu, date picker, form validation.

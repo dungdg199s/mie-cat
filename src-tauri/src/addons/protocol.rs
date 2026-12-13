@@ -23,6 +23,7 @@ pub const SCHEME: &str = "miecat";
 pub const ORIGIN: &str = "http://miecat.localhost";
 
 const SDK: &str = include_str!("../../addon-sdk/mie-sdk.js");
+const UI_CSS: &str = include_str!("../../addon-sdk/ui.css");
 
 fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
     Response::builder()
@@ -45,7 +46,7 @@ pub fn frame_csp(id: &str) -> String {
     let own = format!("{ORIGIN}/addons/{id}/ {ORIGIN}/skins/{id}/");
     format!(
         "default-src 'none'; script-src {ORIGIN}/__sdk.js {ORIGIN}/__boot/{id}.js {own}; \
-         style-src {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own}; media-src {own} blob:; \
+         style-src {ORIGIN}/__sdk/ui.css {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own}; media-src {own} blob:; \
          connect-src {own}; base-uri 'none'; form-action 'none'"
     )
 }
@@ -90,6 +91,13 @@ pub fn handle(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Cow<'stat
             StatusCode::OK,
             "text/javascript; charset=utf-8",
             SDK.as_bytes().to_vec(),
+        );
+    }
+    if path == "__sdk/ui.css" {
+        return respond(
+            StatusCode::OK,
+            "text/css; charset=utf-8",
+            UI_CSS.as_bytes().to_vec(),
         );
     }
     if let Some(id) = path.strip_prefix("__frame/") {

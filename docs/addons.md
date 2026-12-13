@@ -9,13 +9,15 @@ changes).
 |---|---|---|
 | `skin` | How the desktop cat looks and moves | ✅ |
 | `theme` | Colors of the launcher | ✅ |
-| `app` | A small app in its own window (e.g. a 2048 game) | coming in a later version |
+| `app` | A small app in its own window (e.g. a 2048 game) | ✅ |
 | `gadget` | A desktop widget (clock, CPU meter…) | coming in a later version |
 
 Add-ons live in `%APPDATA%\com.miecat.app\addons\`. Open it from the launcher: **Add-ons** page →
 **Open folder**. Mie installs two example skins the first time it runs: **Ginger** (a simple orange
 tabby, the easiest to read) and **Mochi** (an anime-style chibi cat with many expressions, a `THEME`
-colour table at the top and every event handled). **New add-on** on the Add-ons page creates a starter
+colour table at the top and every event handled), plus the app **2048** (`game-2048`, a complete
+game with saved scores that makes Mie cheer) and two themes, **Forest** (`theme-forest`) and
+**Night** (`theme-night`, dark). **New add-on** on the Add-ons page creates a starter
 folder for you.
 
 `mie-sdk.d.ts` in the add-ons folder describes the whole SDK. Add
@@ -61,12 +63,13 @@ addons/
 | Field | |
 |---|---|
 | `manifestVersion` | `2`. A manifest without it is a **version 1** skin (see [Version 1 skins](#version-1-skins)) |
-| `type` | `skin`, `theme` (`app`, `gadget` later) |
+| `type` | `skin`, `app`, `theme` (`gadget` later) |
 | `id` | Optional; must equal the folder name. Used as the folder name when installing from a zip |
 | `name`, `description` | A string, or one string per language (`en`, `vi`, `zh`, `ja`) |
 | `entry` | Default: `cat.js` (skin), `index.js` (app, gadget), `theme.css` (theme) |
 | `icon` | Optional `.svg`, `.png`, `.webp` or `.ico` in your folder |
 | `width` / `height` | Skin drawing area in CSS px (max 220 × 200) |
+| `window` | Apps: `{ "width", "height", "minWidth", "minHeight", "resizable" }` (see [Apps](#apps)) |
 | `minAppVersion` | Oldest Mie version your add-on works with |
 | `permissions` | Extra abilities; the user is asked once (see [Permissions](#permissions)) |
 | `settings` | Options the user can change on the Add-ons page (see [Settings](#settings)) |
@@ -147,6 +150,68 @@ called first for every event.
 
 At night Mie falls asleep after 5 minutes without activity instead of 10. Chat events never include the
 text of messages.
+
+## Apps
+
+An app opens in its own window with Mie's title bar (icon, name, minimize, maximize, close). Users open
+it from the Add-ons page (**Apps** tab → **Open**), the **Apps** button in the launcher or the tray menu
+→ **Apps**. Mie remembers the window's size and position.
+
+```json
+{
+  "manifestVersion": 2,
+  "type": "app",
+  "name": "2048",
+  "icon": "icon.svg",
+  "entry": "index.js",
+  "permissions": ["storage"],
+  "window": { "width": 400, "height": 540, "minWidth": 320, "minHeight": 440, "resizable": true }
+}
+```
+
+`width` × `height` is the size of the area under the title bar (240–1600 × 200–1200, default 420 × 520).
+
+```js
+import { MieApp } from "/__sdk.js";
+
+export default class MyApp extends MieApp {
+  async mount() {
+    await this.loadCss("app.css");
+    this.root.innerHTML = `<div class="mie-pad"><button class="mie-btn primary">Hi</button></div>`;
+    this.root.querySelector("button").onclick = () => this.cat.say("Hi from my app!");
+  }
+  onShow() {}            // window restored
+  onHide() {}            // window minimized
+  onClose() {            // the user closes the window: return false to keep it open
+    return true;
+  }
+}
+```
+
+| | |
+|---|---|
+| `this.setTitle(text)` | Text after the app's name in the title bar |
+| `this.close()` | Close the window (without calling `onClose`) |
+| `this.cat.say(text, ms?)` | Speech bubble above the cat (once every 2 s) |
+| `this.cat.mood(mood, ms?)` | `"happy"`, `"alert"`, `"sleep"` or `"idle"` for a while (once a second) |
+| `this.cat.action(id)` | One of the current skin's actions, if it has it (once every 3 s) |
+
+`this.root` fills the window below the title bar. Keyboard focus goes to the app when it opens.
+
+### UI kit
+
+Apps get Mie's UI kit (`ui.css`) and theme colors automatically, so they match the launcher and follow
+the user's theme. Use the CSS variables (`--bg`, `--fg`, `--muted`, `--accent`, `--line`, …) in your own
+CSS, and these classes:
+
+| Class | |
+|---|---|
+| `mie-btn` (+ `primary`, `danger`, `small`, `icon`) | Buttons |
+| `mie-input`, `mie-select`, `mie-textarea`, `mie-label`, `mie-check` | Form fields |
+| `mie-card`, `mie-list`, `mie-badge` | Boxes, lists, badges |
+| `mie-tabs` + `mie-tab` (`aria-selected="true"`) | Tabs |
+| `<dialog class="mie-dialog">` | A simple dialog |
+| `mie-row`, `mie-stack`, `mie-grow`, `mie-pad`, `mie-scroll`, `muted`, `mono` | Layout helpers |
 
 ## The SDK (every add-on type)
 
@@ -251,10 +316,13 @@ A theme is a CSS file that only sets color variables inside `:root`. Anything el
   --line: #d5e0d9; --line2: #c6d4cb; --hover: #e6efe9;
   --accent: #2f7a5a; --accent-soft: #d6efe3;
   --ok: #2f7a46; --ok-soft: #e3f1e7; --err: #a8231a; --err-soft: #fde4e1;
+  --surface: #ffffff;   /* buttons, inputs, cards drawn on top of --bg */
+  --on-accent: #ffffff; /* text on --accent (primary buttons) */
 }
 ```
 
-Values must be plain colors (`#hex`, `rgb()`, `hsl()`, names). Choose a theme on the Add-ons page →
+For a dark theme, set `--surface` slightly lighter than `--bg` and `--on-accent` dark if the accent
+is bright (see the `theme-night` example). Values must be plain colors (`#hex`, `rgb()`, `hsl()`, names). Choose a theme on the Add-ons page →
 **Themes** → **Use**.
 
 ## Sounds

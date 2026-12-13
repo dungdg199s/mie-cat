@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
 use tauri::{
@@ -277,6 +277,28 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         tr!(en: "Add-ons", vi: "Addon", zh: "扩展", ja: "アドオン"),
         None,
     )?;
+    let app_list = addons::enabled_apps(app);
+    let apps_label = tr!(en: "Apps", vi: "App", zh: "应用", ja: "アプリ");
+    let apps = if app_list.is_empty() {
+        let none = MenuItem::with_id(
+            app,
+            "apps-none",
+            tr!(en: "No apps yet", vi: "Chưa có app nào", zh: "还没有应用", ja: "アプリはまだありません"),
+            false,
+            None::<&str>,
+        )?;
+        Submenu::with_items(app, apps_label, true, &[&none])?
+    } else {
+        let items = app_list
+            .iter()
+            .map(|(id, name)| MenuItem::with_id(app, format!("app:{id}"), name, true, None::<&str>))
+            .collect::<tauri::Result<Vec<_>>>()?;
+        let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items
+            .iter()
+            .map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+            .collect();
+        Submenu::with_items(app, apps_label, true, &refs)?
+    };
     let settings = item(
         "settings",
         tr!(en: "Settings", vi: "Cài đặt", zh: "设置", ja: "設定"),
@@ -302,7 +324,8 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &ask, &todos, &events, &jobs, &addons, &settings, &sep1, &toggle, &home, &sep2, &quit,
+            &ask, &todos, &events, &jobs, &apps, &addons, &settings, &sep1, &toggle, &home, &sep2,
+            &quit,
         ],
     )
 }
@@ -326,6 +349,11 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             "launcher" => show_launcher(app, "search"),
             v @ ("todos" | "events" | "schedules" | "addons" | "settings") => {
                 show_launcher(app, if v == "todos" { "todo" } else { v })
+            }
+            id if id.starts_with("app:") => {
+                if let Err(e) = addons::window::open(app, &id[4..]) {
+                    eprintln!("[mie] open app: {e}");
+                }
             }
             "toggle" => toggle_cat(app),
             "home" => {
@@ -394,6 +422,7 @@ pub fn run() {
         .manage(approval::Approvals::default())
         .manage(addons::AddonsState::default())
         .manage(addons::watch::Watcher::default())
+        .manage(addons::window::CatLimiter::default())
         .invoke_handler(tauri::generate_handler![
             set_hit_rect,
             js_log,
@@ -447,6 +476,10 @@ pub fn run() {
             addons::addon_migrate_undo,
             addons::addon_create,
             addons::cat_action,
+            addons::window::open_addon_app,
+            addons::window::addon_app_shown,
+            addons::window::addon_app_info,
+            addons::window::addon_cat,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)

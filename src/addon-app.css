@@ -1,0 +1,147 @@
+/* Window of an add-on app: Mie's title bar + the app's sandboxed iframe. */
+:root {
+  --bg: #fffaf3;
+  --rail: #f5ece0;
+  --side: #fdf5ea;
+  --fg: #2b2622;
+  --fg2: #4a423b;
+  --muted: #6f655c;
+  --line: #eadfd2;
+  --line2: #e0d3c4;
+  --accent: #b4561c;
+  --accent-soft: #fbe2cc;
+  --hover: #f6ebde;
+  --err: #a8231a;
+  --err-soft: #fde4e1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line2);
+}
+
+.titlebar {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+
+.app-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.app-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-sub {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.app-sub:not(:empty)::before {
+  content: "— ";
+}
+
+.grow {
+  flex: 1;
+  align-self: stretch;
+}
+
+.tb-btn {
+  width: 44px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+.tb-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.tb-btn:hover {
+  background: var(--hover);
+}
+
+.tb-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.tb-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.app-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-body iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+.app-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.app-status:empty {
+  display: none;
+}
+
+.app-status.error {
+  color: var(--err);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

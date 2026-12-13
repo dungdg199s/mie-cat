@@ -248,8 +248,8 @@ export function installFromPath(path: string) {
 }
 
 function createDialog() {
-  const type = h("select.field", { id: "new-type" }, h("option", { value: "skin" }, at("typeSkin")), h("option", { value: "theme" }, at("typeTheme")));
-  type.value = tab === "theme" ? "theme" : "skin";
+  const type = h("select.field", { id: "new-type" }, h("option", { value: "skin" }, at("typeSkin")), h("option", { value: "theme" }, at("typeTheme")), h("option", { value: "app" }, at("typeApp")));
+  type.value = tab === "theme" || tab === "app" ? tab : "skin";
   const nameIn = h("input.field", { id: "new-name", placeholder: at("createNamePh"), maxlength: 60 });
   openDialog(
     at("createTitle"),
@@ -260,7 +260,7 @@ function createDialog() {
         label: at("dlgCreate"),
         primary: true,
         run: async () => {
-          const kind = type.value as "skin" | "theme";
+          const kind = type.value as "skin" | "theme" | "app";
           const id = await addonsApi.create(kind, nameIn.value);
           toast(at("created", { n: nameIn.value || at("createNamePh") }));
           tab = kind;
@@ -295,6 +295,7 @@ async function use(a: AddonInfo) {
   if (a.missingGrants.length) await askPermissions(a);
   if (a.type === "skin") await useSkin(a.id, name(a));
   else if (a.type === "theme") await useTheme(a.id);
+  else if (a.type === "app") await addonsApi.openApp(a.id);
 }
 
 function moreMenu(a: AddonInfo): HTMLElement {
@@ -310,9 +311,7 @@ function moreMenu(a: AddonInfo): HTMLElement {
     ]);
   items.push([at("uninstall"), () => uninstallDialog(a), true]);
   const details = h("details.more-menu");
-  details.append(
-    h("summary.btn", {}, at("more")),
-    h(
+  const menu = h(
       "div.menu",
       {},
       ...items.map(([label, run, danger]) =>
@@ -324,9 +323,34 @@ function moreMenu(a: AddonInfo): HTMLElement {
           },
         }, label),
       ),
-    ),
-  );
+    );
+  details.append(h("summary.btn", {}, at("more")), menu);
+  details.addEventListener("toggle", () => {
+    if (details.open) placeMenu(details, menu);
+  });
   return details;
+}
+
+function closeMenus(except?: EventTarget | null): void {
+  for (const d of document.querySelectorAll<HTMLDetailsElement>("details.more-menu[open]"))
+    if (!(except instanceof Node && d.contains(except))) d.open = false;
+}
+document.addEventListener("pointerdown", (e) => closeMenus(e.target), true);
+document.addEventListener("scroll", () => closeMenus(), true);
+addEventListener("resize", () => closeMenus());
+
+/** Đặt menu bằng position: fixed để không bị khung cuộn cắt; ưu tiên mở xuống, căn trái, lật khi thiếu chỗ. */
+function placeMenu(details: HTMLElement, menu: HTMLElement): void {
+  const btn = details.querySelector("summary")!.getBoundingClientRect();
+  const m = menu.getBoundingClientRect();
+  const gap = 4;
+  const pad = 8;
+  let left = btn.left;
+  if (left + m.width > innerWidth - pad) left = Math.max(pad, btn.right - m.width);
+  let top = btn.bottom + gap;
+  if (top + m.height > innerHeight - pad) top = Math.max(pad, btn.top - gap - m.height);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
 }
 
 /** Badges + manage buttons shared by every add-on card. */
@@ -492,8 +516,26 @@ function renderThemes() {
   bodyEl.append(list, h("p.about.pad", {}, at("howTo")));
 }
 
-function renderLater(t: "app" | "gadget") {
-  const label = at(t === "app" ? "tabApp" : "tabGadget");
+function renderApps() {
+  const mine = addons.filter((x) => x.type === "app");
+  if (!mine.length) bodyEl.append(h("p.item-sub.pad", {}, at("emptyTab", { t: at("tabApp") })));
+  else
+    bodyEl.append(
+      h(
+        "div.addon-list",
+        {},
+        ...mine.map((a) => {
+          const btn = h("button.btn.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("open"));
+          btn.disabled = !a.enabled || !!a.error;
+          return card(a, btn);
+        }),
+      ),
+    );
+  bodyEl.append(h("p.about.pad", {}, at("appsHowTo")));
+}
+
+function renderLater(t: "gadget") {
+  const label = at(t === "gadget" ? "tabGadget" : "tabApp");
   bodyEl.append(h("p.form-note.pad", {}, at("later", { t: label })));
   const mine = addons.filter((x) => x.type === t);
   if (!mine.length) bodyEl.append(h("p.item-sub.pad", {}, at("emptyTab", { t: label })));
@@ -515,6 +557,15 @@ function renderTabs() {
 export function selectTab(t: Tab) {
   tab = t;
   render();
+  onTab?.(t);
+}
+
+export const currentTab = () => tab;
+
+let onTab: ((t: Tab) => void) | undefined;
+/** The launcher highlights the Apps rail button while the Apps tab is open. */
+export function onTabChange(fn: (t: Tab) => void) {
+  onTab = fn;
 }
 
 export function render() {
@@ -526,6 +577,7 @@ export function render() {
   renderTabs();
   if (tab === "skin") renderSkins();
   else if (tab === "theme") renderThemes();
+  else if (tab === "app") renderApps();
   else renderLater(tab);
 }
 

@@ -131,8 +131,30 @@ declare module "/__sdk.js" {
     flash(mood: Mood, ms: number): void;
   }
 
-  /** An app (own window). Available in a later version of Mie. */
-  export class MieApp extends MieAddon {}
+  /** Ask the cat to do something (rate limited by Mie). */
+  export interface CatApi {
+    /** Speech bubble above the cat: max 120 characters, 0.5–10 s; at most once every 2 s. */
+    say(text: string, ms?: number): Promise<void>;
+    /** Mood for a while (0.5–10 s); at most once a second. */
+    mood(mood: Mood, ms?: number): Promise<void>;
+    /** One of the current skin's actions, if it has it; at most once every 3 s. */
+    action(id: string): Promise<void>;
+  }
+
+  /** An app: its own window with Mie's title bar. Mie's UI kit (ui.css) and theme colors are loaded. */
+  export class MieApp extends MieAddon {
+    readonly cat: CatApi;
+    /** The window was shown / restored. */
+    onShow(): void;
+    /** The window was minimized or hidden. */
+    onHide(): void;
+    /** The user wants to close the window; return false (or a Promise of false) to keep it open. */
+    onClose(): boolean | void | Promise<boolean | void>;
+    /** Text after the app's name in the title bar ("" to clear). */
+    setTitle(text: string): void;
+    /** Close the window without calling onClose. */
+    close(): void;
+  }
   /** A desktop gadget. Available in a later version of Mie. */
   export class MieGadget extends MieAddon {}
 
