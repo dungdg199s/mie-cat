@@ -1,6 +1,7 @@
 # Mie chat v2: nghiên cứu và đề xuất
 
-> Trạng thái: **đã chốt, chưa code**. Viết ngày 2026-12-13; các quyết định ở mục "Đã chốt" (cuối file).
+> Trạng thái: **giai đoạn 1–5 đã làm, giai đoạn 6 chưa làm** (xem mục "Việc chưa làm"). Viết ngày 2026-12-13; các
+> quyết định ở mục "Đã chốt" (cuối file).
 
 ## Hiện trạng
 
@@ -132,7 +133,7 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
    SAPI) chỉ có gói en-US và Windows không có gói tiếng Việt cho loại này. Voice typing của Windows 11 (Win+H) thì có
    tiếng Việt (qua mạng), nên chọn cách này: nút 🎤 focus ô chat rồi gửi Win+H (`SendInput`), Windows gõ chữ vào ô để
    người dùng sửa trước khi gửi. Ngôn ngữ theo ngôn ngữ nhập đang chọn của Windows.
-6. **Mie tự viết addon**.
+6. ⏳ **Mie tự viết addon** (chưa làm, xem mục "Việc chưa làm").
 
 Ví dụ "báo cáo tài chính từ doc.xlsx" chạy được từ hết giai đoạn 4: đọc file, hỏi lại chỗ chưa rõ, xuất báo cáo,
 lưu skill. Lần sau chỉ cần "làm báo cáo tháng này".
@@ -153,6 +154,29 @@ Thêm vào MCP `mie` để người dùng nói "mở addon GPU" là Mie làm lu�
 Không có addon khớp tên thì Mie nói rõ, liệt kê addon gần giống. Cài / gỡ addon và cấp quyền **không** có tool:
 người dùng tự làm trong trang Addon. Các tool mới cũng có trong danh sách MCP công khai (mặc định tắt, `open_addon`
 an toàn có thể bật sẵn: cần chốt khi làm).
+
+## Việc chưa làm
+
+### Giai đoạn 6: Mie tự viết addon
+
+Mục tiêu: người dùng nói "làm cho tôi gadget đếm ngược tới Tết" thì Mie tạo (hoặc sửa) addon và thấy kết quả ngay nhờ
+hot reload đã có.
+
+- [ ] Quyền ghi `addons\<id>\`: chỉ khi chế độ dev addon đang bật; mỗi lần ghi qua thẻ duyệt (mở rộng
+      `permissions.rs`, hiện đang từ chối mọi lần ghi ngoài thư mục làm việc). Không cho ghi vào addon cài từ zip
+      của người khác, chỉ addon do Mie / người dùng tạo.
+- [ ] Cho Mie biết cách viết addon: manifest v2, các loại (app, gadget, skin, theme), SDK (`mie-sdk.d.ts`, `ui.css`),
+      quyền addon, ví dụ có sẵn (`.mie-examples.json`). Có thể là một skill dựng sẵn hoặc tài liệu nạp khi cần.
+- [ ] Tool tạo khung addon (dùng lại `addon_create`) và kiểm tra manifest sau khi Mie ghi, báo lỗi để Mie tự sửa.
+- [ ] Addon mới vẫn cần người dùng cấp quyền trong trang Addon như bình thường (Mie không tự cấp).
+- [ ] Prompt 4 ngôn ngữ, tài liệu, thử thật: tạo gadget mới, sửa gadget có sẵn, từ chối thẻ duyệt.
+
+Rủi ro: Mie ghi được code chạy trong app (addon chạy trong iframe sandbox, nhưng vẫn gọi được API theo quyền đã
+cấp), nên thẻ duyệt phải hiện rõ file và nội dung ghi; nội dung đọc từ web / file không được tự biến thành addon.
+
+### Việc khác còn treo
+
+- [ ] Thử nút 🎤 (giai đoạn 5) với giọng nói thật, tiếng Việt.
 
 ## Rủi ro và việc cần thử trước
 
