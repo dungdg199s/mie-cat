@@ -253,7 +253,14 @@ function historyItem(a: Action): Item {
   const icon =
     { open_url: ICON.web, open_in_vscode: ICON.code, chat: ICON.chat, run_command: ICON.terminal, schedule: ICON.schedule, create_event: ICON.event }[a.tool] ??
     ICON.history;
-  const by = a.by === "claude" ? t("byClaude") : a.by === "schedule" ? t("bySchedule") : t("byUser");
+  const by =
+    a.by === "claude"
+      ? t("byClaude")
+      : a.by === "schedule"
+        ? t("bySchedule")
+        : a.by?.startsWith("external:")
+          ? t("byExternal", { n: a.by.slice(9) })
+          : t("byUser");
   return {
     icon,
     title: a.title,
@@ -646,7 +653,7 @@ function approvalCard(b: ApprovalBlock): HTMLElement {
   const card = h(
     `div.approval${b.status !== "pending" ? ".resolved" : ""}`,
     {},
-    h("div.ap-head", { html: `${ICON.terminal}<span>${esc(t("needApproval", { tool: req.tool }))}</span>` }),
+    h("div.ap-head", { html: `${ICON.terminal}<span>${esc(req.client ? t("needApprovalFrom", { tool: req.tool, c: req.client }) : t("needApproval", { tool: req.tool }))}</span>` }),
     h("div.ap-title", {}, req.title),
     req.detail ? h("div.ap-detail", {}, req.detail) : null,
     h("pre.ap-code", {}, req.command),

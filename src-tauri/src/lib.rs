@@ -6,6 +6,7 @@ mod events;
 mod history;
 mod i18n;
 mod mcp;
+mod public_mcp;
 mod schedule;
 mod settings;
 mod store;
@@ -56,7 +57,8 @@ impl Default for CatState {
 
 /// Kích thước gốc của cửa sổ mèo (logical px, khớp `tauri.conf.json`).
 const CAT_BASE_W: f64 = 220.0;
-const CAT_BASE_H: f64 = 210.0;
+/// Cao hơn con mèo (tối đa 200): phần trên trong suốt, chừa chỗ cho bong bóng chat mọc lên.
+const CAT_BASE_H: f64 = 320.0;
 
 /// Đổi cỡ mèo: phóng cửa sổ + WebView theo `scale`, giữ nguyên mép dưới và tâm ngang của mèo.
 pub(crate) fn apply_cat_scale(app: &AppHandle, scale: f32) {
@@ -515,6 +517,13 @@ pub fn run() {
             hide_launcher,
             open_launcher,
             history::list_history,
+            public_mcp::public_mcp_get,
+            public_mcp::public_mcp_set,
+            public_mcp::public_mcp_tool,
+            public_mcp::public_mcp_client_add,
+            public_mcp::public_mcp_client_revoke,
+            public_mcp::public_mcp_log,
+            public_mcp::public_mcp_log_clear,
             tools::run_tool,
             claude::chat_send,
             claude::chat_stop,
@@ -590,8 +599,11 @@ pub fn run() {
             settings::sync_autostart(app.handle());
             let dev_mode = app.state::<settings::SettingsStore>().get().addon_dev_mode;
             addons::setup(app.handle(), dev_mode);
+            app.manage(public_mcp::PublicMcp::load(&data_dir));
             let bridge = bridge::start(app.handle().clone())?;
+            bridge::write_endpoint(&data_dir, bridge.port);
             app.manage(claude::setup(&data_dir, &bridge)?);
+            public_mcp::http::apply(app.handle());
 
             let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
             if let Err(e) = app.global_shortcut().register(hotkey) {
@@ -611,6 +623,13 @@ pub fn run() {
             schedule::spawn_scheduler(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Mie Cat");
+        .build(tauri::generate_context!())
+        .expect("error while running Mie Cat")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Ok(dir) = app.path().app_data_dir()
+            {
+                bridge::remove_endpoint(&dir);
+            }
+        });
 }

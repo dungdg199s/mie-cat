@@ -1,6 +1,6 @@
 # Manifest v2: kế hoạch triển khai
 
-> Trạng thái: **plan, chưa code**. Viết ngày 2026-12-13 từ bộ câu hỏi đã chốt
+> Trạng thái: **đã làm đủ 4 giai đoạn** (MCP công khai: xem `docs/public-mcp.md`). Viết ngày 2026-12-13 từ bộ câu hỏi đã chốt
 > (artifact "Manifest v2 câu hỏi"). Phần chưa làm ở v2 được ghi trong `task.md`, mục "Backlog sau Manifest v2".
 
 ## Quyết định đã chốt
@@ -219,9 +219,10 @@ khôi phục vị trí sau khi khởi động lại, màn hình bộ quyền hi�
 
 ---
 
-## Giai đoạn 4: Public MCP
+## Giai đoạn 4: Public MCP ✅
 
-Nhánh đề xuất: `feat/public-mcp`.
+Nhánh: `feat/public-mcp`. Hướng dẫn dùng: `docs/public-mcp.md`. Khác plan: cổng HTTP mặc định 47821; tool
+`list_schedules` (chỉ đọc) tắt sẵn nhưng không cần duyệt; client gọi tối đa 60 lần mỗi phút.
 
 - **Cài đặt → MCP công khai:** công tắc (mặc định tắt), danh sách tool với từng ô bật/tắt, danh sách client.
 - **Tool mặc định an toàn:** bật sẵn `list_tasks`, `create_task`, `complete_task`, `list_events`, `create_event`,

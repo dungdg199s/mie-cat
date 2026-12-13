@@ -1216,8 +1216,8 @@ kbd {
   overflow: auto;
   padding: 9px 12px;
   border-radius: 8px;
-  background: var(--fg);
-  color: #f6ebde;
+  background: color-mix(in srgb, var(--fg) 90%, var(--bg));
+  color: var(--bg);
   font-family: var(--mono);
   font-size: 12px;
   white-space: pre-wrap;
@@ -1229,9 +1229,9 @@ kbd {
   flex-direction: column;
   gap: 8px;
   padding: 14px;
-  border: 1px solid #ebc39f;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   border-radius: 14px;
-  background: #fdf1e4;
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg));
 }
 
 .approval.resolved {
@@ -1245,7 +1245,7 @@ kbd {
   gap: 8px;
   font-size: 12px;
   font-weight: 600;
-  color: #8f4214;
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
 }
 
 .ap-head svg {
@@ -1804,4 +1804,130 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* ---------- Cài đặt → MCP công khai ---------- */
+.addon-dialog.wide {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.form-label {
+  font-weight: 600;
+}
+
+.pill.err {
+  color: var(--err);
+  background: var(--err-soft);
+}
+
+.mcp-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 4px 12px;
+  padding: 4px 0 10px;
+}
+
+.mcp-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.mcp-tool code,
+.mcp-log code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.mcp-risky {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mcp-clients {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.mcp-client {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-client .set-text {
+  flex: 1;
+}
+
+.mcp-snippet {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mcp-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--side);
+  font-weight: 600;
+}
+
+.mcp-code {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.mcp-log {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-log-row {
+  display: grid;
+  grid-template-columns: 150px 120px 140px 1fr;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.mcp-log-row:last-child {
+  border-bottom: 0;
+}
+
+.mcp-log-time {
+  color: var(--muted);
+}
+
+.mcp-log-ok {
+  color: var(--ok);
+}
+
+.mcp-log-err {
+  color: var(--err);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

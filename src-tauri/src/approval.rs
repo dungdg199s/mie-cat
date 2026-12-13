@@ -24,6 +24,18 @@ pub struct Approvals {
 
 /// Hỏi người dùng; chặn luồng hiện tại tới khi có câu trả lời. `true` = cho phép.
 pub fn ask(app: &AppHandle, tool: &str, title: &str, command: &str, detail: &str) -> bool {
+    ask_from(app, tool, title, command, detail, None)
+}
+
+/// Như `ask`, kèm tên app bên ngoài đang xin (MCP công khai) để hiện trên thẻ.
+pub fn ask_from(
+    app: &AppHandle,
+    tool: &str,
+    title: &str,
+    command: &str,
+    detail: &str,
+    client: Option<&str>,
+) -> bool {
     let state = app.state::<Approvals>();
     let id = state.next.fetch_add(1, Ordering::SeqCst) + 1;
     let (tx, rx) = channel();
@@ -32,7 +44,7 @@ pub fn ask(app: &AppHandle, tool: &str, title: &str, command: &str, detail: &str
     let _ = app.emit_to(
         "launcher",
         "approval",
-        json!({ "id": id, "tool": tool, "title": title, "command": command, "detail": detail }),
+        json!({ "id": id, "tool": tool, "title": title, "command": command, "detail": detail, "client": client }),
     );
     // Launcher đang ẩn thì báo thêm qua thông báo Windows.
     let launcher_visible = app

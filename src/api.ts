@@ -226,6 +226,8 @@ export interface ApprovalRequest {
   title: string;
   command: string;
   detail: string;
+  /** App bên ngoài đang xin (MCP công khai). */
+  client?: string | null;
 }
 
 export const approvalApi = {
@@ -236,6 +238,48 @@ export const approvalApi = {
   },
   onDone: (fn: (r: { id: number; allowed: boolean }) => void): void => {
     if (inTauri) void listen<{ id: number; allowed: boolean }>("approval-done", (e) => fn(e.payload));
+  },
+};
+
+// ---------- MCP công khai ----------
+export interface PublicMcpClient {
+  id: string;
+  name: string;
+  created: number;
+  lastUsed?: number | null;
+  lastTool?: string | null;
+}
+
+export interface PublicMcpInfo {
+  enabled: boolean;
+  port: number;
+  tools: { name: string; on: boolean; risky: boolean }[];
+  clients: PublicMcpClient[];
+  httpRunning: boolean;
+  httpError?: string | null;
+  exe: string;
+}
+
+export interface PublicMcpLog {
+  at: number;
+  client: string;
+  tool: string;
+  ok: boolean;
+  error?: string | null;
+}
+
+const mockMcp: PublicMcpInfo = { enabled: false, port: 47821, tools: [], clients: [], httpRunning: false, exe: "mie-cat.exe" };
+
+export const publicMcpApi = {
+  get: (): Promise<PublicMcpInfo> => (inTauri ? invoke("public_mcp_get") : Promise.resolve(mockMcp)),
+  set: (enabled: boolean, port: number): Promise<PublicMcpInfo> => invoke("public_mcp_set", { enabled, port }),
+  tool: (name: string, on: boolean): Promise<PublicMcpInfo> => invoke("public_mcp_tool", { name, on }),
+  addClient: (name: string): Promise<{ client: PublicMcpClient; token: string }> => invoke("public_mcp_client_add", { name }),
+  revoke: (id: string): Promise<PublicMcpInfo> => invoke("public_mcp_client_revoke", { id }),
+  log: (): Promise<PublicMcpLog[]> => (inTauri ? invoke("public_mcp_log") : Promise.resolve([])),
+  clearLog: (): Promise<void> => invoke("public_mcp_log_clear"),
+  onChanged: (fn: () => void): void => {
+    if (inTauri) void listen("public-mcp-changed", () => fn());
   },
 };
 

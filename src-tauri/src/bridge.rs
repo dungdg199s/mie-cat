@@ -2,6 +2,9 @@
 //! (`mie-cat.exe --mcp`, do Claude CLI chạy) gửi lệnh gọi công cụ vào đây.
 //! Giao thức: mỗi dòng một JSON `{"token","tool","args"}` → một dòng `{"ok","result"|"error"}`.
 //!
+//! App bên ngoài (MCP công khai, xem public_mcp.rs) gửi `{"client_token","op":"list"|"call",
+//! "tool","args"}` thay cho token nội bộ; cổng ghi ở `mcp-endpoint.json` để `--mcp` tìm thấy.
+//!
 //! Bảo mật: chỉ nghe ở loopback; mỗi lần chạy app sinh token 256-bit ngẫu nhiên (CSPRNG của
 //! hệ điều hành), so sánh thời gian hằng; mỗi dòng giới hạn 1 MB. Lệnh gọi qua đây được coi là
 //! của Claude (`by = "claude"`), nên `run_command` luôn phải qua thẻ duyệt.
@@ -13,7 +16,7 @@ use std::thread;
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
-use crate::tools;
+use crate::{public_mcp, tools};
 
 /// Một yêu cầu lớn hơn chừng này bị coi là bất thường và đóng kết nối.
 const MAX_LINE: u64 = 1024 * 1024;
@@ -32,6 +35,39 @@ fn random_token() -> std::io::Result<String> {
 /// So sánh không lộ thông tin qua thời gian.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Lời gọi từ app bên ngoài: token client, quyền theo Cài đặt → MCP công khai.
+fn external(app: &AppHandle, req: &Value) -> Value {
+    let token = req
+        .get("client_token")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let result = match req.get("op").and_then(Value::as_str) {
+        Some("list") => public_mcp::list_tools(app, token),
+        Some("call") => {
+            let tool = req.get("tool").and_then(Value::as_str).unwrap_or_default();
+            let args = req.get("args").cloned().unwrap_or(json!({}));
+            public_mcp::call(app, token, tool, &args)
+        }
+        _ => Err("unknown op".into()),
+    };
+    match result {
+        Ok(result) => json!({ "ok": true, "result": result }),
+        Err(error) => json!({ "ok": false, "error": error }),
+    }
+}
+
+/// Ghi cổng cầu nối cho `mie-cat.exe --mcp` của app bên ngoài (thư mục dữ liệu của user này).
+pub fn write_endpoint(dir: &std::path::Path, port: u16) {
+    let body = json!({ "port": port, "pid": std::process::id() }).to_string();
+    if let Err(e) = std::fs::write(dir.join("mcp-endpoint.json"), body) {
+        eprintln!("[mie] không ghi được mcp-endpoint.json: {e}");
+    }
+}
+
+pub fn remove_endpoint(dir: &std::path::Path) {
+    let _ = std::fs::remove_file(dir.join("mcp-endpoint.json"));
 }
 
 pub fn start(app: AppHandle) -> std::io::Result<Bridge> {
@@ -69,6 +105,7 @@ fn handle(app: &AppHandle, stream: TcpStream, expected: &str) -> std::io::Result
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
+            Ok(req) if req.get("client_token").is_some() => external(app, &req),
             Ok(req) => {
                 let token = req.get("token").and_then(Value::as_str).unwrap_or_default();
                 if constant_time_eq(token.as_bytes(), expected.as_bytes()) {

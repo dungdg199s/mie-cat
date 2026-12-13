@@ -52,6 +52,8 @@ const HIT_PADDING = 6;
 
 function reportHitRect() {
   const r = cat.hitBox();
+  // Skin tải xong / đổi dáng sau khi bong bóng đã hiện: kéo bong bóng theo đầu mèo.
+  if (r && bubbleEl.classList.contains("show")) placeBubble();
   if (!r || !inTauri) return;
   invoke("set_hit_rect", {
     x: r.left - HIT_PADDING,
@@ -166,8 +168,30 @@ window.setTimeout(idleActionLoop, 2 * 60_000);
 let bubbleTimer: number | undefined;
 
 /** Hiện bong bóng; `ms = 0` thì giữ nguyên tới khi có câu khác. */
+/** Cỡ mèo (Cài đặt): cửa sổ mèo phóng theo, bong bóng thì không. */
+let catScale = 1;
+// Câu chào lúc mở app hiện trước khi cài đặt tải xong: tải xong thì đặt lại bong bóng đang hiện.
+const setCatScale = (v?: number) => {
+  catScale = v ?? 1;
+  if (bubbleEl.classList.contains("show")) placeBubble();
+};
+settingsApi.get().then((s) => setCatScale(s.catScale)).catch(() => {});
+settingsApi.onChanged((s) => setCatScale(s.catScale));
+
+/** Đặt bong bóng ngay trên đầu mèo; số dòng tối đa theo chỗ trống phía trên. */
+function placeBubble() {
+  const top = cat.hitBox()?.top ?? window.innerHeight - 160;
+  const bottom = Math.max(0, window.innerHeight - top + 4);
+  bubbleEl.style.bottom = `${bottom}px`;
+  const bs = 1 / catScale;
+  bubbleEl.style.setProperty("--bs", String(bs));
+  const room = window.innerHeight - bottom - 6 - 14 * bs; // lề trên + padding
+  bubbleEl.style.setProperty("--bubble-lines", String(Math.max(2, Math.floor(room / (19 * bs)))));
+}
+
 function say(text: string, ms = 3000) {
-  bubbleEl.textContent = text;
+  placeBubble();
+  bubbleEl.replaceChildren(Object.assign(document.createElement("div"), { className: "bubble-text", textContent: text }));
   bubbleEl.classList.add("show");
   window.clearTimeout(bubbleTimer);
   if (ms > 0) bubbleTimer = window.setTimeout(() => bubbleEl.classList.remove("show"), ms);

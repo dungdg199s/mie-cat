@@ -15,7 +15,7 @@ import {
 import { createCat, type CatAction, type CatView, type SkinInfo } from "../cat";
 import { SKIN_BASE } from "../cat/plugin";
 import { getLang } from "../i18n";
-import { h, switchEl, toast } from "../ui";
+import { h, openDialogIn, switchEl, toast, type DialogButton } from "../ui";
 import { at, fmtBytes, permissionBundles, type AKey } from "./addons-i18n";
 
 type Tab = AddonType;
@@ -45,39 +45,8 @@ const fail = (e: unknown) => toast(at("error", { e: String((e as Error)?.message
 
 // ---------- Dialog ----------
 
-interface DialogButton {
-  label: string;
-  primary?: boolean;
-  danger?: boolean;
-  /** Return false to keep the dialog open. */
-  run?: () => unknown | Promise<unknown>;
-}
-
-function openDialog(title: string, body: (Node | string)[], buttons: DialogButton[]): HTMLDialogElement {
-  const dlg = h("dialog.addon-dialog", { "aria-label": title });
-  const actions = h("div.form-actions");
-  for (const b of buttons) {
-    const btn = h(`button.btn${b.primary ? ".primary" : ""}${b.danger ? ".danger" : ""}`, { type: "button" }, b.label);
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      try {
-        const keep = (await b.run?.()) === false;
-        if (!keep) dlg.close();
-      } catch (e) {
-        fail(e);
-      } finally {
-        btn.disabled = false;
-      }
-    });
-    actions.append(btn);
-  }
-  dlg.append(h("h2", {}, title), h("div.dlg-body", {}, ...body), actions);
-  dlg.addEventListener("close", () => dlg.remove());
-  section.append(dlg);
-  dlg.showModal();
-  (dlg.querySelector<HTMLElement>("input, select, button.primary") ?? actions.lastElementChild as HTMLElement)?.focus();
-  return dlg;
-}
+const openDialog = (title: string, body: (Node | string)[], buttons: DialogButton[]) =>
+  openDialogIn(section, title, body, buttons, fail);
 
 /** Ask for an add-on's missing permissions. Resolves true when allowed. */
 function askPermissions(a: AddonInfo): Promise<boolean> {

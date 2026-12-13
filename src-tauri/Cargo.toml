@@ -31,6 +31,8 @@ tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-mcp-bridge = "0.13.3"
 sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk", "network"] }
 ureq = "3.6.0"
+sha2 = "0.11"
+tiny_http = "0.12"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

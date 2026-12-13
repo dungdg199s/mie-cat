@@ -4,6 +4,7 @@ import { getLang, LANGS, t } from "../i18n";
 import { play } from "../sound";
 import { h, switchEl, toast } from "../ui";
 import { addonsApi } from "../api";
+import * as publicMcp from "./public-mcp";
 
 let settings: Settings | null = null;
 let bodyEl: HTMLElement;
@@ -105,6 +106,7 @@ export function render() {
         ),
       ),
     ),
+    publicMcp.section(),
     section(
       t("secShortcuts"),
       setRow("Ctrl + Shift + Space", t("scHotkeyHint"), h("span")),
