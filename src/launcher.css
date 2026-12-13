@@ -74,12 +74,11 @@ svg.cat {
 /* Cửa sổ trong suốt, thẻ chừa lề 10px cho bóng đổ */
 .window {
   position: absolute;
-  inset: 10px;
+  inset: 0;
   display: flex;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(60, 40, 20, 0.28);
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -1921,4 +1920,146 @@ kbd {
 /* Thanh cuộn theo màu theme. */
 html {
   scrollbar-color: var(--line2) transparent;
+}
+
+/* ---------- Kiến thức (trí nhớ của Mie) ---------- */
+.mem-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.mem-list {
+  width: 300px;
+  flex: none;
+  overflow-y: auto;
+  padding: 10px 10px 16px;
+  border-right: 1px solid var(--line);
+}
+
+.mem-intro {
+  margin: 4px 6px 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.mem-empty {
+  padding: 4px 10px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.mem-row {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mem-row.active {
+  background: var(--accent-soft);
+}
+
+.mem-row .item-sub {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mem-sub .mem-row {
+  min-height: 32px;
+  padding-left: 26px;
+}
+
+.mem-sub .item-title {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.mem-dirty {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.mem-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 16px;
+}
+
+.mem-path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--fg2);
+}
+
+.mem-unsaved {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.mem-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+
+.mem-text {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  padding: 12px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  outline: none;
+}
+
+.mem-text:focus {
+  border-color: var(--accent);
+}
+
+.mem-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-chip {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.skill-chip .btn.link {
+  padding: 2px 8px;
 }

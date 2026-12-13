@@ -320,7 +320,12 @@ export type ChatEvent =
   | { type: "done"; isError: boolean; text: string }
   | { type: "notice"; text: string }
   | { type: "error"; text: string }
-  | { type: "stopped" };
+  | { type: "stopped" }
+  | { type: "compacting" }
+  | { type: "compacted"; pre?: number; post?: number }
+  | { type: "memo" }
+  | { type: "memo_done" }
+  | { type: "skill"; name: string; dir: string; created: boolean };
 
 const chatListeners = new Set<(e: ChatEvent) => void>();
 let mockTimers: number[] = [];
@@ -350,7 +355,9 @@ export const chatApi = {
     mockTimers = [];
     chatListeners.forEach((fn) => fn({ type: "stopped" }));
   },
-  newSession: async (): Promise<void> => (inTauri ? invoke("chat_new_session") : undefined),
+  /** `true`: Mie đang chạy lượt ẩn lưu điều cần nhớ của phiên cũ (xong thì có event `memo_done`). */
+  newSession: async (): Promise<boolean> => (inTauri ? invoke("chat_new_session") : false),
+  compact: async (): Promise<void> => (inTauri ? invoke("chat_compact") : undefined),
   info: async (): Promise<{ dir: string; session: string | null; busy: boolean }> =>
     inTauri ? invoke("chat_info") : { dir: "%APPDATA%\\com.miecat.app\\claude", session: null, busy: false },
   status: async (): Promise<string> => (inTauri ? invoke("claude_status") : "mock (browser)"),
@@ -536,3 +543,37 @@ export const windowApi = {
 
 /** Việc đến hạn mà chưa xong (đã nhắc). */
 export const isDueNow = (t: Task, now = Date.now()) => !t.done && t.due !== null && t.due <= now;
+
+// ---------- Trí nhớ của Mie (knowledge + skill) ----------
+export type MemoryFile = { path: string; name: string; size: number; modified: number };
+export type MemorySkill = { dir: string; name: string; description: string; files: string[]; modified: number };
+export type MemoryList = { dir: string; knowledge: MemoryFile[]; skills: MemorySkill[] };
+
+const mockMemory: Record<string, string> = {
+  "knowledge/index.md": "# Index\n- About the user: knowledge/user.md\n",
+  "knowledge/user.md": "# User\n- Name: (mock)\n",
+  "skills/monthly-report/SKILL.md": "---\nname: Monthly report\ndescription: Build the monthly report from doc.xlsx\n---\n\n1. Read doc.xlsx\n",
+};
+
+export const memoryApi = {
+  list: async (): Promise<MemoryList> => {
+    if (inTauri) return invoke("memory_list");
+    const knowledge = Object.keys(mockMemory)
+      .filter((p) => p.startsWith("knowledge/"))
+      .map((p) => ({ path: p, name: p.slice(10), size: mockMemory[p].length, modified: Date.now() }));
+    const skills = [{ dir: "monthly-report", name: "Monthly report", description: "Build the monthly report from doc.xlsx", files: ["skills/monthly-report/SKILL.md"], modified: Date.now() }];
+    return { dir: "%APPDATA%\\com.miecat.app\\claude", knowledge, skills };
+  },
+  read: async (path: string): Promise<string> => (inTauri ? invoke("memory_read", { path }) : (mockMemory[path] ?? "")),
+  write: async (path: string, content: string): Promise<void> => {
+    if (inTauri) return invoke("memory_write", { path, content });
+    mockMemory[path] = content;
+  },
+  remove: async (path: string): Promise<void> => {
+    if (inTauri) return invoke("memory_delete", { path });
+    for (const k of Object.keys(mockMemory)) if (k === path || k.startsWith(path + "/")) delete mockMemory[k];
+  },
+  onChanged: (fn: () => void): void => {
+    if (inTauri) void listen("memory-changed", () => fn());
+  },
+};

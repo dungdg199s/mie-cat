@@ -4,6 +4,7 @@
 //! (`%APPDATA%\com.miecat.app\claude`), đọc stdout dạng stream-json rồi đẩy từng
 //! sự kiện sang cửa sổ launcher (event `chat`). Phiên được nối tiếp bằng `--resume`.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::bridge::Bridge;
+use crate::memory::{self, Touched};
 use crate::{history, tr};
 
 const LAUNCHER: &str = "launcher";
@@ -100,6 +102,10 @@ pub struct ChatState {
 }
 
 impl ChatState {
+    pub fn work_dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn session_file(&self) -> PathBuf {
         self.dir.join(".mie-session")
     }
@@ -177,7 +183,7 @@ pub fn setup(app_data: &Path, bridge: &Bridge) -> std::io::Result<ChatState> {
 }
 
 /// Thư mục con của thư mục làm việc (ý nghĩa ghi trong system prompt).
-const WORK_DIRS: [&str; 4] = ["inbox", "temp", "outputs", "knowledge"];
+const WORK_DIRS: [&str; 5] = ["inbox", "temp", "outputs", "knowledge", "skills"];
 
 /// File trong `temp\` cũ hơn chừng này ngày thì dọn lúc mở app.
 const TEMP_DAYS: u64 = 7;
@@ -273,6 +279,17 @@ fn content_text(v: &Value) -> String {
     }
 }
 
+/// Kiểu lượt chạy.
+#[derive(Clone, Copy, PartialEq)]
+enum Turn {
+    /// Tin nhắn của người dùng (gắn giờ máy ở đầu).
+    Chat,
+    /// Lệnh `/compact`: gửi nguyên văn.
+    Compact,
+    /// Lượt "lưu điều cần nhớ" trước khi sang phiên mới: không hiện trong chat, không đổi phiên.
+    Memo,
+}
+
 struct TurnOutcome {
     got_init: bool,
     got_result: bool,
@@ -280,7 +297,12 @@ struct TurnOutcome {
     exit_ok: bool,
 }
 
-fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnOutcome, String> {
+fn run_turn(
+    app: &AppHandle,
+    text: &str,
+    resume: Option<String>,
+    kind: Turn,
+) -> Result<TurnOutcome, String> {
     let state = app.state::<ChatState>();
     let mut cmd = Command::new("claude");
     cmd.current_dir(&state.dir)
@@ -309,7 +331,9 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
         .arg(state.run_dir.join("permissions.json"));
     // Hướng dẫn chính của Mie theo ngôn ngữ đang chọn (CLAUDE.md là ghi chú riêng của người dùng).
     let sys = state.run_dir.join("system.md");
-    fs::write(&sys, system_prompt()).map_err(|e| format!("Cannot write system prompt: {e}"))?;
+    // Kèm trí nhớ hiện có (knowledge\index.md + danh sách skill), đọc lại mỗi lượt.
+    let prompt = format!("{}{}", system_prompt(), memory::prompt_block(&state.dir));
+    fs::write(&sys, prompt).map_err(|e| format!("Cannot write system prompt: {e}"))?;
     cmd.arg("--append-system-prompt-file").arg(&sys);
     if let Some(sid) = &resume {
         cmd.args(["--resume", sid]);
@@ -332,7 +356,11 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
     let mut stderr_pipe = child.stderr.take().ok_or("cannot read stderr")?;
     if let Some(mut stdin) = child.stdin.take() {
         // Gửi tin nhắn qua stdin: tránh mọi rắc rối escape tham số dòng lệnh.
-        let _ = write!(stdin, "{}\n\n{}", now_line(), text);
+        let _ = if kind == Turn::Compact {
+            write!(stdin, "{text}")
+        } else {
+            write!(stdin, "{}\n\n{}", now_line(), text)
+        };
     } // stdin đóng ở đây → claude bắt đầu xử lý
     *state.child.lock().unwrap() = Some(child);
 
@@ -348,6 +376,15 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
         stderr: String::new(),
         exit_ok: false,
     };
+    let quiet = kind == Turn::Memo;
+    let send = |payload: Value| {
+        if !quiet {
+            emit(app, payload);
+        }
+    };
+    // Tool ghi vào trí nhớ đang chạy: id → (chỗ ghi, skill đã có từ trước chưa).
+    let mut writes: HashMap<String, (Touched, bool)> = HashMap::new();
+    let mut announced: HashSet<String> = HashSet::new();
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
         let Ok(msg) = serde_json::from_str::<Value>(&line) else {
@@ -356,10 +393,22 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
         match msg.get("type").and_then(Value::as_str).unwrap_or_default() {
             "system" if msg.get("subtype").and_then(Value::as_str) == Some("init") => {
                 out.got_init = true;
-                if let Some(sid) = msg.get("session_id").and_then(Value::as_str) {
+                if let Some(sid) = msg.get("session_id").and_then(Value::as_str)
+                    && !quiet
+                {
                     state.set_session(Some(sid.to_string()));
                     emit(app, json!({ "type": "session", "id": sid }));
                 }
+            }
+            "system" if msg["subtype"] == "status" && msg["status"] == "compacting" => {
+                send(json!({ "type": "compacting" }));
+            }
+            "system" if msg["subtype"] == "compact_boundary" => {
+                let m = &msg["compact_metadata"];
+                send(json!({
+                    "type": "compacted",
+                    "pre": m["pre_tokens"], "post": m["post_tokens"]
+                }));
             }
             "stream_event" => {
                 let ev = &msg["event"];
@@ -367,47 +416,69 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
                     && ev["delta"]["type"] == "text_delta"
                     && let Some(t) = ev["delta"]["text"].as_str()
                 {
-                    emit(app, json!({ "type": "delta", "text": t }));
+                    send(json!({ "type": "delta", "text": t }));
                 }
             }
             "assistant" => {
                 for block in msg["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_use" {
-                        emit(
-                            app,
-                            json!({
-                                "type": "tool",
-                                "id": block["id"], "name": block["name"], "input": block["input"]
-                            }),
-                        );
+                        let name = block["name"].as_str().unwrap_or_default();
+                        let path = block["input"]["file_path"]
+                            .as_str()
+                            .or(block["input"]["notebook_path"].as_str());
+                        if matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit")
+                            && let Some(t) = path.and_then(|p| memory::touched(&state.dir, p))
+                            && let Some(id) = block["id"].as_str()
+                        {
+                            let existed = match &t {
+                                Touched::Skill(dir) => state
+                                    .dir
+                                    .join(memory::SKILLS)
+                                    .join(dir)
+                                    .join("SKILL.md")
+                                    .exists(),
+                                Touched::Knowledge => true,
+                            };
+                            writes.insert(id.to_string(), (t, existed));
+                        }
+                        send(json!({
+                            "type": "tool",
+                            "id": block["id"], "name": block["name"], "input": block["input"]
+                        }));
                     }
                 }
             }
             "user" => {
                 for block in msg["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_result" {
-                        emit(
-                            app,
-                            json!({
-                                "type": "tool_result",
-                                "id": block["tool_use_id"],
-                                "isError": block["is_error"].as_bool().unwrap_or(false),
-                                "text": content_text(&block["content"])
-                            }),
-                        );
+                        let is_error = block["is_error"].as_bool().unwrap_or(false);
+                        send(json!({
+                            "type": "tool_result",
+                            "id": block["tool_use_id"],
+                            "isError": is_error,
+                            "text": content_text(&block["content"])
+                        }));
+                        let id = block["tool_use_id"].as_str().unwrap_or_default();
+                        if let Some((t, existed)) = writes.remove(id)
+                            && !is_error
+                        {
+                            memory::notify_changed(app);
+                            if let Touched::Skill(dir) = t
+                                && announced.insert(dir.clone())
+                            {
+                                skill_saved(app, &state.dir, &dir, !existed);
+                            }
+                        }
                     }
                 }
             }
             "result" => {
                 out.got_result = true;
-                emit(
-                    app,
-                    json!({
-                        "type": "done",
-                        "isError": msg["is_error"].as_bool().unwrap_or(false),
-                        "text": msg["result"].as_str().unwrap_or_default()
-                    }),
-                );
+                send(json!({
+                    "type": "done",
+                    "isError": msg["is_error"].as_bool().unwrap_or(false),
+                    "text": msg["result"].as_str().unwrap_or_default()
+                }));
             }
             _ => {}
         }
@@ -421,12 +492,28 @@ fn run_turn(app: &AppHandle, text: &str, resume: Option<String>) -> Result<TurnO
     Ok(out)
 }
 
-fn run_chat(app: AppHandle, text: String) {
+/// Mie vừa tạo / sửa một skill: chip trong chat (kể cả lượt ẩn) và ghi lịch sử.
+fn skill_saved(app: &AppHandle, work: &Path, dir: &str, created: bool) {
+    let name = memory::skill_name(work, dir);
+    let _ = app.emit_to(
+        LAUNCHER,
+        "chat",
+        json!({ "type": "skill", "name": name, "dir": dir, "created": created }),
+    );
+    let title = if created {
+        tr!(en: "Mie added a skill: {name}", vi: "Mie đã thêm skill: {name}", zh: "Mie 新增了技能:{name}", ja: "Mie がスキルを追加しました:{name}")
+    } else {
+        tr!(en: "Mie updated a skill: {name}", vi: "Mie đã cập nhật skill: {name}", zh: "Mie 更新了技能:{name}", ja: "Mie がスキルを更新しました:{name}")
+    };
+    history::record(app, "skill", title, Some(dir.to_string()), "claude");
+}
+
+fn run_chat(app: AppHandle, text: String, kind: Turn) {
     let state = app.state::<ChatState>();
     state.stopping.store(false, Ordering::SeqCst);
     let resume = state.session.lock().unwrap().clone();
 
-    let mut result = run_turn(&app, &text, resume.clone());
+    let mut result = run_turn(&app, &text, resume.clone(), kind);
     // Phiên cũ không mở lại được (bị xoá, đổi máy...): bỏ phiên, chạy lại từ đầu một lần.
     if let Ok(o) = &result
         && resume.is_some()
@@ -436,7 +523,7 @@ fn run_chat(app: AppHandle, text: String) {
         state.set_session(None);
         let text = tr!(en: "The previous session couldn't be resumed, so Mie started a new one.", vi: "Phiên cũ không mở lại được, Mie bắt đầu phiên mới.", zh: "无法恢复之前的会话,Mie 已开始新会话。", ja: "前のセッションを再開できなかったため、新しいセッションを始めました。");
         emit(&app, json!({ "type": "notice", "text": text }));
-        result = run_turn(&app, &text, None);
+        result = run_turn(&app, &text, None, Turn::Chat);
     }
 
     if state.stopping.load(Ordering::SeqCst) {
@@ -477,9 +564,7 @@ pub fn chat_send(app: AppHandle, state: State<ChatState>, text: String) -> Resul
         );
     }
     if state.child.lock().unwrap().is_some() {
-        return Err(
-            tr!(en: "Mie is still answering the previous message, hold on", vi: "Mie đang trả lời câu trước, chờ chút nhé", zh: "Mie 还在回答上一条消息,请稍等", ja: "Mie はまだ前の質問に答えています。少し待ってね"),
-        );
+        return Err(busy_error());
     }
     TALKING.store(false, Ordering::SeqCst);
     crate::cat_event(&app, "chat", json!({ "state": "thinking" }));
@@ -491,8 +576,38 @@ pub fn chat_send(app: AppHandle, state: State<ChatState>, text: String) -> Resul
         Some(text.clone()),
         "user",
     );
-    thread::spawn(move || run_chat(app, text));
+    thread::spawn(move || run_chat(app, text, Turn::Chat));
     Ok(())
+}
+
+fn busy_error() -> String {
+    tr!(en: "Mie is still answering the previous message, hold on", vi: "Mie đang trả lời câu trước, chờ chút nhé", zh: "Mie 还在回答上一条消息,请稍等", ja: "Mie はまだ前の質問に答えています。少し待ってね")
+}
+
+/// Gọn phiên: chạy `/compact` để Claude Code tóm tắt cuộc trò chuyện, giữ nguyên phiên.
+#[tauri::command]
+pub fn chat_compact(app: AppHandle, state: State<ChatState>) -> Result<(), String> {
+    if state.session.lock().unwrap().is_none() {
+        return Err(
+            tr!(en: "There is no conversation to compact yet", vi: "Chưa có cuộc trò chuyện nào để gọn", zh: "还没有可以压缩的对话", ja: "まだ整理する会話がありません"),
+        );
+    }
+    if state.child.lock().unwrap().is_some() {
+        return Err(busy_error());
+    }
+    crate::cat_event(&app, "chat", json!({ "state": "thinking" }));
+    thread::spawn(move || run_chat(app, "/compact".into(), Turn::Compact));
+    Ok(())
+}
+
+/// Lời nhờ Mie lưu điều cần nhớ trước khi bỏ phiên.
+fn memo_prompt() -> String {
+    tr!(
+        en: "[Automatic message from the app, not from the user] The user just started a new session, so this conversation is about to be closed. Look back over it: save anything worth remembering long term (about the user, their projects, preferences) that is not in knowledge yet, and save the steps of any repeatable task you completed successfully as a skill. Follow the memory rules. If there is nothing new, write nothing. Do not talk to the user; just reply `ok`.",
+        vi: "[Tin nhắn tự động của app, không phải của người dùng] Người dùng vừa bấm Phiên mới, cuộc trò chuyện này sắp đóng lại. Hãy xem lại nó: điều gì đáng nhớ lâu dài (về người dùng, dự án, sở thích) mà knowledge chưa có thì lưu vào knowledge; việc lặp lại nào đã làm thành công thì lưu cách làm thành skill. Theo đúng quy tắc trí nhớ. Không có gì mới thì không ghi gì. Không cần nói với người dùng; chỉ trả lời `ok`.",
+        zh: "[应用自动发送的消息,不是用户发的] 用户刚开始了新会话,这段对话即将关闭。请回顾一遍:值得长期记住、但 knowledge 里还没有的内容(关于用户、项目、偏好)存进 knowledge;成功完成的可重复任务,把做法存成技能。遵守记忆规则。没有新内容就什么都不写。不用回复用户,只回答 `ok`。",
+        ja: "[アプリからの自動メッセージ(ユーザーからではありません)] ユーザーが新しいセッションを始めたので、この会話はまもなく閉じられます。振り返って、長く覚えておく価値があり knowledge にまだないこと(ユーザー、プロジェクト、好み)を knowledge に保存し、うまくできた繰り返し作業の手順はスキルとして保存してください。記憶のルールに従うこと。新しいことがなければ何も書かないでください。ユーザーへの返答は不要で、`ok` とだけ答えてください。"
+    )
 }
 
 #[tauri::command]
@@ -503,10 +618,25 @@ pub fn chat_stop(state: State<ChatState>) {
     }
 }
 
+/// Phiên mới. Phiên cũ còn thì chạy một lượt ẩn để Mie lưu điều cần nhớ trước (event `memo` /
+/// `memo_done`); trả về `true` khi lượt đó bắt đầu.
 #[tauri::command]
-pub fn chat_new_session(state: State<ChatState>) {
+pub fn chat_new_session(app: AppHandle, state: State<ChatState>) -> bool {
+    let old = state.session.lock().unwrap().clone();
     state.set_session(None);
     crate::permissions::reset();
+    let Some(old) = old else { return false };
+    if state.child.lock().unwrap().is_some() {
+        return false;
+    }
+    emit(&app, json!({ "type": "memo" }));
+    thread::spawn(move || {
+        let state = app.state::<ChatState>();
+        state.stopping.store(false, Ordering::SeqCst);
+        let _ = run_turn(&app, &memo_prompt(), Some(old), Turn::Memo);
+        let _ = app.emit_to(LAUNCHER, "chat", json!({ "type": "memo_done" }));
+    });
+    true
 }
 
 #[tauri::command]

@@ -114,8 +114,14 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
    thẻ duyệt (đã duyệt thì đọc tiếp được tới hết phiên), ghi ra ngoài thì từ chối, PowerShell luôn thẻ duyệt (luật
    `ask` trong `--settings`). Cấu hình do app ghi (`mcp.json`, system prompt, quyền) nằm ở `mie-run\` ngoài thư mục
    làm việc; chỉ nạp cài đặt `user` của Claude Code. Thay cho `MIE.md`, sơ đồ thư mục nằm trong system prompt.
-3. **Knowledge + skill**: quy tắc ghi nhớ, trang Kiến thức, chip "Đã thêm skill", nút Gọn phiên, lưu trước khi sang
-   phiên mới.
+3. ✅ **Knowledge + skill** (đã làm, `memory.rs`): `knowledge\` (index.md + file chủ đề) và `skills\<tên>\SKILL.md`
+   (frontmatter `name` / `description`) nằm trong thư mục làm việc, Mie tự ghi bằng Write / Edit. Không dùng
+   `.claude\skills` của Claude Code (đã tắt nạp settings dự án): app tự nối `index.md` và danh sách skill vào cuối
+   system prompt mỗi lượt. Quy tắc trí nhớ trong prompt 4 ngôn ngữ. Ghi knowledge thì ẩn thẻ tool; ghi skill thì chip
+   "🧠 Mie đã thêm / cập nhật skill" (nút Xem mở trang Kiến thức) và ghi lịch sử. Trang **Kiến thức** (rail): xem,
+   sửa (Ctrl+S, giữ nháp theo file, báo khi Mie sửa file đang mở), xoá file / cả skill (bấm hai lần). Nút **Gọn phiên**
+   chạy `/compact` (đã thử: chạy được ở `-p --resume`, giữ id phiên). **Phiên mới** chạy một lượt ẩn nhờ Mie lưu
+   điều cần nhớ của phiên cũ rồi mới cho chat tiếp.
 4. **File + ảnh**: đính kèm / dán / kéo thả vào chat, `inbox\`, `read_office`, `write_xlsx` / `write_docx`, thẻ
    "Mở file" cho kết quả trong `outputs\`.
 5. **Giọng nói** bằng nhận dạng có sẵn của Windows.

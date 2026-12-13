@@ -26,12 +26,13 @@ import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
+import * as knowledgeView from "./views/knowledge";
 import { addonsApi, parseThemeVars, schemeOf } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons";
-const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView };
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons" | "knowledge";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView, knowledge: knowledgeView };
 
 // ---------- Trạng thái ----------
 let tasks: Task[] = [];
@@ -67,7 +68,7 @@ function renderStatus() {
 // ---------- Điều hướng ----------
 function showView(v: View) {
   currentView = v;
-  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons"]) {
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons", "knowledge"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
   markRail(v);
@@ -527,6 +528,7 @@ type Msg =
   | { role: "user"; text: string }
   | { role: "mie"; blocks: Block[] }
   | { role: "notice"; text: string }
+  | { role: "skill"; name: string; dir: string; created: boolean }
   | { role: "error"; text: string };
 
 const messages: Msg[] = [];
@@ -587,6 +589,13 @@ function toolTitle(b: ToolBlock): string {
   const detail = shortPath(String(i.text ?? i.title ?? i.name ?? i.url ?? i.file_path ?? i.path ?? i.pattern ?? i.query ?? i.description ?? i.command ?? ""));
   const label = toolLabel(name);
   return `${label}${detail ? `: ${detail}` : ""}${b.status === "running" ? "…" : ""}`;
+}
+
+/** Mie tự ghi kiến thức thì im lặng (quyết định của người dùng): không hiện thẻ khi ghi xong. */
+function isKnowledgeWrite(b: ToolBlock): boolean {
+  if (b.status !== "ok" || !["Write", "Edit", "MultiEdit"].includes(b.name)) return false;
+  const p = String(b.input.file_path ?? "").replace(/\//g, "\\");
+  return shortPath(p).toLowerCase().startsWith("knowledge\\");
 }
 
 function lastMie(): Extract<Msg, { role: "mie" }> {
@@ -681,16 +690,30 @@ function renderChat() {
   for (const m of messages) {
     if (m.role === "user") messagesEl.append(h("div.msg-user", {}, m.text));
     else if (m.role === "notice") messagesEl.append(h("div.notice", {}, m.text));
+    else if (m.role === "skill") {
+      messagesEl.append(
+        h(
+          "div.skill-chip",
+          {},
+          h("span", { "aria-hidden": "true" }, "🧠"),
+          h("span", {}, m.created ? t("skillAdded", { n: m.name }) : t("skillUpdated", { n: m.name })),
+          h("button.btn.link.small", { type: "button", onclick: () => openSkill(m.dir) }, t("skillView")),
+        ),
+      );
+    }
     else if (m.role === "error") messagesEl.append(h("div.error-box", {}, m.text));
     else {
       const body = h("div.mie-body");
       for (const b of m.blocks) {
         if (b.type === "text") {
           if (b.text.trim()) body.append(h("div.mie-text", { html: md(b.text) }));
-        } else if (b.type === "tool") body.append(toolCard(b));
+        } else if (b.type === "tool") {
+          if (!isKnowledgeWrite(b)) body.append(toolCard(b));
+        }
         else body.append(approvalCard(b));
       }
       const isLast = m === messages[messages.length - 1];
+      if (!body.childElementCount && !(busy && isLast)) continue;
       const waiting = m.blocks.some((b) => b.type === "approval" && b.status === "pending");
       if (busy && isLast && !waiting && !m.blocks.some((b) => b.type === "text" && b.text.trim())) {
         body.append(h("div.thinking", { html: `<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>${esc(t("thinking"))}` }));
@@ -741,12 +764,44 @@ function openChat(text: string, autoSend: boolean) {
 
 async function newSession() {
   if (busy) await chatApi.stop();
-  await chatApi.newSession();
+  const saving = await chatApi.newSession();
   sessionId = null;
   messages.length = 0;
-  busy = false;
+  busy = saving;
+  // Phiên cũ còn: Mie chạy một lượt ẩn ghi lại điều cần nhớ trước (event memo_done khi xong).
+  if (saving) {
+    memoNotice.text = t("memoSaving");
+    messages.push(memoNotice);
+  }
   renderChatSub();
   showView("chat");
+}
+
+const memoNotice: Extract<Msg, { role: "notice" }> = { role: "notice", text: "" };
+
+async function compact() {
+  if (busy || !sessionId) return;
+  busy = true;
+  messages.push(compactNotice());
+  renderChat();
+  try {
+    await chatApi.compact();
+  } catch (e) {
+    busy = false;
+    messages.push({ role: "error", text: String(e) });
+    renderChat();
+  }
+}
+
+let lastCompact: Extract<Msg, { role: "notice" }> | null = null;
+function compactNotice() {
+  lastCompact = { role: "notice", text: t("compacting") };
+  return lastCompact;
+}
+
+function openSkill(dir: string) {
+  showView("knowledge");
+  knowledgeView.openSkill(dir);
 }
 
 chatApi.onEvent((e: ChatEvent) => {
@@ -780,11 +835,29 @@ chatApi.onEvent((e: ChatEvent) => {
     }
     case "done": {
       busy = false;
-      const m = lastMie();
+      const last = messages[messages.length - 1];
       if (e.isError) messages.push({ role: "error", text: e.text || t("claudeErr") });
-      else if (!m.blocks.some((b) => b.type === "text" && b.text.trim()) && e.text) m.blocks.push({ type: "text", text: e.text });
+      else if (last?.role === "mie" && !last.blocks.some((b) => b.type === "text" && b.text.trim()) && e.text) last.blocks.push({ type: "text", text: e.text });
       break;
     }
+    case "compacting":
+      if (!lastCompact || !messages.includes(lastCompact)) messages.push(compactNotice());
+      break;
+    case "compacted":
+      if (!lastCompact || !messages.includes(lastCompact)) messages.push(compactNotice());
+      lastCompact!.text = t("compacted", { pre: e.pre ?? "?", post: e.post ?? "?" });
+      lastCompact = null;
+      break;
+    case "memo":
+      memoNotice.text = t("memoSaving");
+      break;
+    case "memo_done":
+      busy = false;
+      memoNotice.text = t("memoDone");
+      break;
+    case "skill":
+      messages.push({ role: "skill", name: e.name, dir: e.dir, created: e.created });
+      break;
     case "notice":
       messages.push({ role: "notice", text: e.text }, { role: "mie", blocks: [] });
       break;
@@ -827,6 +900,7 @@ $<HTMLFormElement>("#composer").addEventListener("submit", (e) => {
 });
 
 $("#chat-new").addEventListener("click", () => newSession());
+$("#chat-compact").addEventListener("click", () => compact());
 $("#chat-dir").addEventListener("click", () => chatApi.openDir());
 
 // ---------- Dữ liệu ----------
