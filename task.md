@@ -83,3 +83,44 @@ Problems to solve:
 - [ ] **Step 3 — Mie writes plugins:** draft → checks → approval card (diff + permissions) → hot reload →
       roll back to a previous version. The "Add tool" button opens the chat.
 - [ ] **Step 4 — Dev mode that edits the core** *(optional, last)*: git checkpoint, build, automatic rollback.
+
+---
+
+# Backlog sau Manifest v2
+
+> Những thứ đã bàn khi chốt Manifest v2 (2026-12-13) nhưng **không làm ở v2**, ghi lại để khỏi sót.
+> Kế hoạch v2: `docs/manifest-v2-plan.md`.
+
+## Addon / SDK
+- [ ] **Addon khai báo tool cho Claude (MCP):** manifest đã chừa trường `"tools"`; cần runtime JS trong Rust
+      (QuickJS, xem phần "Proposed design" ở trên) và gộp tool vào MCP `mie`.
+- [ ] Gói nhiều type trong một addon (`"contributes": { skins, gadgets, apps }`).
+- [ ] Template Vite / npm để dev dùng thư viện npm rồi build ra thư mục addon.
+- [ ] `this.files`: đọc/ghi file nhị phân lớn trong `addon-data\<id>\files\` (quyền `files`).
+- [ ] Đọc clipboard (v2 chỉ cho ghi).
+- [ ] Chia sẻ dữ liệu giữa các addon (v2: cách ly hoàn toàn).
+- [ ] Ghi vào dữ liệu của Mie từ addon (v2: chỉ đọc task/lịch; ghi phải qua tool + thẻ duyệt).
+- [ ] Ký số / xác minh tác giả addon.
+
+## UI kit mở rộng (App)
+- [ ] Bộ component JS đầy đủ: dialog, tab, list ảo, toast, menu, date picker, form validation.
+- [ ] Icon set dùng chung.
+- [ ] Hoạt ảnh / chuyển cảnh chuẩn.
+- [ ] Tuỳ chọn mở app dạng view trong launcher (`"display": "launcher"`).
+
+## Gadget
+- [ ] Nguồn dữ liệu: media đang phát (Windows media session), GPU, nhiệt độ.
+- [ ] Một cửa sổ phủ màn hình cho nhiều gadget (tiết kiệm RAM) nếu đo thấy cần.
+- [ ] Bố cục / profile gadget (lưu và đổi nhanh cả bộ).
+
+## Menu / cài đặt
+- [ ] Menu chuột phải trên con mèo.
+- [ ] Phím tắt mở từng app.
+- [ ] Kho addon online (danh sách từ GitHub, cập nhật tự động).
+
+## Public MCP
+- [ ] Gọi từ máy khác trong LAN (HTTPS + token).
+- [ ] Gọi qua Internet (tunnel / reverse proxy).
+
+## Skin
+- [ ] Skin lớn hơn 220×200 (cửa sổ thú cưng co giãn, xử lý lại vị trí bong bóng chat).
