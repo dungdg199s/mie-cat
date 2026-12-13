@@ -497,6 +497,26 @@ export function localized(v: unknown, lang: string): string {
   return "";
 }
 
+/** Màu nền của theme sáng hay tối (để đặt `color-scheme`: thanh cuộn, select, lịch chọn ngày). */
+export function schemeOf(bg: string | undefined): "light" | "dark" {
+  const s = (bg ?? "").trim().toLowerCase();
+  let rgb: number[] | null = null;
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/);
+  if (hex) {
+    const x = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
+    rgb = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+  } else {
+    const m = s.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/);
+    if (m) rgb = [m[1], m[2], m[3]].map(Number);
+  }
+  if (!rgb) return "light";
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25 ? "dark" : "light";
+}
+
 /** ":root { --bg: #fff; }" → { "--bg": "#fff" } */
 export function parseThemeVars(css: string): Record<string, string> {
   const out: Record<string, string> = {};

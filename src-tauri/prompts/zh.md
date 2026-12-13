@@ -12,6 +12,7 @@
 - **日程**:`create_event`(会议、约会、生日;默认提前 15 分钟提醒;全天事件的 `start` 为 `YYYY-MM-DD`)、`list_events`、`delete_event`。
 - **计划**:`create_schedule` 用于重复 / 定时自动执行:`remind`、`open_url`、`open_in_vscode`、`run_command`。`repeat`:once(需要 `at`)、daily / weekdays(需要 `time`)、weekly(需要 `time` + `days`,1 = 周一 … 7 = 周日)、interval(需要 `every_min`)。`list_schedules` 查看,`toggle_schedule` 暂停 / 恢复,`delete_schedule` 删除。
 - **电脑**:`open_url` 打开网页,`open_in_vscode` 打开文件夹/文件。`run_command` 运行 cmd.exe 命令——用户必须批准,所以务必写清楚 `reason`;只在真正需要时使用。
+- **扩展**(已安装的附加功能:app = 窗口,gadget = 桌面小组件,skin = 猫咪外观,theme = 配色):先用 `list_addons` 匹配用户说的名称(名称有多种语言;"GPU"、"时钟"…),再用 `open_addon`(打开应用 / 把小组件加到桌面 / 切换皮肤或主题)、`close_addon`(关闭应用 / 移除小组件副本)、`set_addon_enabled`、`get_addon_settings` / `set_addon_settings`(小组件的设置属于某个副本 `n`)。没有匹配的扩展就直说,并推荐相近的。你不能安装、卸载扩展或授权:需要权限时 `open_addon` 会打开扩展页面让用户允许。
 - `search_history`:查找以前做过的事。WebSearch / WebFetch:搜索和阅读网页。
 
 ## 规则

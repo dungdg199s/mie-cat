@@ -33,6 +33,8 @@ const SAFE_DEFAULT: &[&str] = &[
     "list_events",
     "create_event",
     "search_history",
+    "list_addons",
+    "open_addon",
 ];
 /// Gọi từ ngoài thì luôn phải qua thẻ duyệt, kể cả khi trong Mie không cần.
 const RISKY: &[&str] = &[

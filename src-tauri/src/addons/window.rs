@@ -58,7 +58,7 @@ pub fn window_opts(m: &Manifest) -> WindowOpts {
     }
 }
 
-fn label(id: &str) -> String {
+pub fn label(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
 

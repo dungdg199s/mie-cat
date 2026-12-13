@@ -26,7 +26,7 @@ import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
-import { addonsApi } from "./api";
+import { addonsApi, parseThemeVars, schemeOf } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -38,7 +38,6 @@ let tasks: Task[] = [];
 let history: Action[] = [];
 let events: CalEvent[] = [];
 let jobs: Job[] = [];
-let mode: "all" | "history" = "all";
 let sel = 0;
 let items: Item[] = [];
 let claudeVersion = "";
@@ -93,32 +92,22 @@ function markRail(v: View) {
     const nav = b.dataset.nav;
     // The Apps / Gadgets buttons light up instead of Add-ons while their tab is open.
     const railTab = v === "addons" ? RAIL_TABS[addonsView.currentTab()] : undefined;
-    const active = (nav === v && !(nav === "addons" && railTab)) || (!!railTab && nav === railTab) || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
+    const active = (nav === v && !(nav === "addons" && railTab)) || (!!railTab && nav === railTab);
     b.classList.toggle("active", active);
     if (active) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
 }
 
-function setMode(m: "all" | "history") {
-  mode = m;
-  sel = 0;
-  $("#mode-chip").hidden = m !== "history";
-  showView("search");
-}
-
 for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
   b.addEventListener("click", () => {
     const nav = b.dataset.nav!;
-    if (nav === "search") setMode("all");
-    else if (nav === "history") setMode("history");
-    else if (nav === "apps" || nav === "gadgets") {
+    if (nav === "apps" || nav === "gadgets") {
       addonsView.selectTab(nav === "apps" ? "app" : "gadget");
       showView("addons");
     } else showView(nav as View);
   });
 }
-$("#mode-clear").addEventListener("click", () => setMode("all"));
 // Đổi tab trong trang Addon → nút App / Addon trên rail sáng đúng.
 addonsView.onTabChange(() => markRail(currentView));
 // Bấm logo con mèo: mở trang Addon ở tab chọn mèo.
@@ -386,11 +375,6 @@ function buildGroups(query: string): { groups: Group[]; emptyNote: false | "ask"
   const upcomingEvents = events.filter((e) => (e.end ?? e.start + 3_600_000) >= now).sort((a, b) => a.start - b.start);
   const recent = [...history].reverse();
 
-  if (mode === "history") {
-    const hs = recent.filter((a) => !q || matches(a.title + " " + a.tool, tokens)).slice(0, 100).map(historyItem);
-    return { groups: [{ label: q ? t("gHistoryMatch") : t("gHistory"), items: hs }, { label: t("gAsk"), items: [askItem(query)] }], emptyNote: false };
-  }
-
   if (!q) {
     const groups: Group[] = [{ label: t("gSuggest"), items: staticCommands().slice(0, 3) }];
     const soon = [
@@ -511,7 +495,7 @@ qInput.addEventListener("keydown", (e) => {
   }
 });
 
-// Esc: xoá ô tìm → bỏ lọc lịch sử → về tìm kiếm → ẩn launcher.
+// Esc: xoá ô tìm → ẩn launcher; ở trang khác thì về Tìm & hỏi.
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   e.preventDefault();
@@ -520,10 +504,9 @@ window.addEventListener("keydown", (e) => {
       qInput.value = "";
       sel = 0;
       renderSearch();
-    } else if (mode === "history") setMode("all");
-    else windowApi.hideLauncher();
+    } else windowApi.hideLauncher();
   } else {
-    setMode("all");
+    showView("search");
   }
 });
 
@@ -834,7 +817,6 @@ $<HTMLFormElement>("#composer").addEventListener("submit", (e) => {
   send(text);
 });
 
-$("#chat-back").addEventListener("click", () => setMode("all"));
 $("#chat-new").addEventListener("click", () => newSession());
 $("#chat-dir").addEventListener("click", () => chatApi.openDir());
 
@@ -875,8 +857,6 @@ windowApi.onLauncherShown((view: LauncherView) => {
   }
   if (view === "search") {
     // Phím tắt: luôn về ô tìm kiếm, chọn sẵn chữ cũ để gõ đè.
-    mode = "all";
-    $("#mode-chip").hidden = true;
     showView("search");
     qInput.select();
   } else if (view === "previous") {
@@ -920,7 +900,10 @@ let themeId: string | null = null;
 const applyTheme = () =>
   addonsApi
     .themeCss()
-    .then((css) => (themeStyle.textContent = css))
+    .then((css) => {
+      themeStyle.textContent = css;
+      document.documentElement.style.colorScheme = schemeOf(parseThemeVars(css)["--bg"]);
+    })
     .catch(() => {});
 applyTheme();
 settingsApi.onChanged((s) => {
@@ -951,7 +934,7 @@ if ("__TAURI_INTERNALS__" in window) {
 // Viền: Tauri tự lo (cửa sổ không khung nhưng resizable). Đầu trang: chỗ trống trên thanh tiêu đề
 // của từng màn hình, ô tìm kiếm và thanh bên trái. Bấm đúp → phóng to / thu lại.
 const DRAG_AREAS = ".tool-head, .chat-head, .search-bar, .rail";
-const NO_DRAG = "button, input, select, textarea, a, label, kbd, [contenteditable], .mode-chip, .no-drag";
+const NO_DRAG = "button, input, select, textarea, a, label, kbd, [contenteditable], .no-drag";
 if ("__TAURI_INTERNALS__" in window) {
   const win = getCurrentWindow();
   document.addEventListener("mousedown", (e) => {

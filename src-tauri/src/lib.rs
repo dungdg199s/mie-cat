@@ -1,3 +1,4 @@
+mod addon_tools;
 mod addons;
 mod approval;
 mod bridge;

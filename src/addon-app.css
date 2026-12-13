@@ -145,3 +145,6 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Thanh cuộn theo màu theme (không đặt color-scheme: lệch giữa trang và iframe làm mất nền trong suốt). */
+html { scrollbar-color: var(--line2, #e0d3c4) transparent; }

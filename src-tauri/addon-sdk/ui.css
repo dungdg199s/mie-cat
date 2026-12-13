@@ -125,3 +125,6 @@ a { color: var(--accent); }
 
 /* Drag handle for gadgets: add data-drag to the element the user can drag */
 [data-drag] { cursor: grab; }
+
+/* Thanh cuộn theo màu theme (không đặt color-scheme: lệch giữa trang và iframe làm mất nền trong suốt). */
+html { scrollbar-color: var(--line2, #e0d3c4) transparent; }

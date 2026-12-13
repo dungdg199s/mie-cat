@@ -645,6 +645,12 @@ pub fn open_addons_dir(app: AppHandle, id: Option<String>) -> Result<(), String>
 // async: bật lại gadget là tạo cửa sổ; làm trong lệnh đồng bộ (luồng chính) thì treo trên Windows.
 #[tauri::command]
 pub async fn set_addon_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+    set_enabled(&app, &id, enabled)
+}
+
+/// Bật / tắt addon (trang Addon và tool của Mie). Không gọi trên luồng chính: bật gadget là tạo cửa sổ.
+pub fn set_enabled(app: &AppHandle, id: &str, enabled: bool) -> Result<(), String> {
+    let (app, id) = (app.clone(), id.to_string());
     if !valid_id(&id) {
         return Err("bad addon id".into());
     }

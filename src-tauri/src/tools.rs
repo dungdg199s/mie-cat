@@ -17,6 +17,14 @@ use crate::{approval, events, history, schedule, tr};
 /// Danh sách công cụ theo chuẩn MCP `tools/list`. Không cần AppHandle nên tiến trình
 /// `--mcp` (không chạy Tauri) cũng dùng được.
 pub fn definitions() -> Value {
+    let mut list = base_definitions();
+    if let Value::Array(items) = &mut list {
+        items.extend(crate::addon_tools::definitions());
+    }
+    list
+}
+
+fn base_definitions() -> Value {
     json!([
       {
         "name": "create_task",
@@ -242,6 +250,9 @@ fn open_vscode(path: &str) -> Result<(), String> {
 
 /// Chạy một công cụ. `by`: "claude", "user" hoặc "schedule".
 pub fn run(app: &AppHandle, name: &str, args: &Value, by: &str) -> Result<Value, String> {
+    if let Some(result) = crate::addon_tools::run(app, name, args, by) {
+        return result;
+    }
     match name {
         "create_task" => {
             let text = arg_str(args, "text")?.to_string();

@@ -85,7 +85,7 @@ export function toLocalInput(ms: number): string {
 // ---------- Icon (stroke SVG) ----------
 const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 export const CAT =
-  '<svg class="cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5l4.2 4h7.6l4.2-4V13a8 8 0 0 1-16 0z" fill="#2b2622"/><circle cx="9" cy="12.5" r="1.3" fill="#fffaf3"/><circle cx="15" cy="12.5" r="1.3" fill="#fffaf3"/></svg>';
+  '<svg class="cat" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3.5l4.2 4h7.6l4.2-4V13a8 8 0 0 1-16 0z" style="fill:var(--fg)"/><circle cx="9" cy="12.5" r="1.3" style="fill:var(--bg)"/><circle cx="15" cy="12.5" r="1.3" style="fill:var(--bg)"/></svg>';
 export const ICON = {
   cmd: svg('<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'),
   task: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>'),

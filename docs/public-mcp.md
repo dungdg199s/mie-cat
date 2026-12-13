@@ -19,6 +19,8 @@ Thu hồi client thì token đó bị từ chối ngay từ lần gọi sau. Mie
 | `list_tasks`, `create_task`, `complete_task` | bật | |
 | `list_events`, `create_event` | bật | |
 | `search_history` | bật | |
+| `list_addons`, `open_addon` | bật | mở app / thêm gadget / đổi skin, theme; addon thiếu quyền thì chỉ mở trang Addon |
+| `close_addon`, `set_addon_enabled`, `get_addon_settings`, `set_addon_settings` | tắt | |
 | `list_schedules` | tắt | chỉ đọc |
 | `run_command`, `open_url`, `open_in_vscode` | tắt | **luôn hỏi trước** |
 | `create_schedule`, `toggle_schedule`, `delete_schedule`, `delete_event` | tắt | **luôn hỏi trước** |

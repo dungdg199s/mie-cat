@@ -189,13 +189,13 @@ button.logo:hover {
 }
 
 .rail-btn:hover {
-  background: #efe2d2;
+  background: color-mix(in srgb, var(--fg) 8%, var(--rail));
   color: var(--fg);
 }
 
 .rail-btn.active {
   background: var(--accent-soft);
-  color: #8f4214;
+  color: var(--accent);
 }
 
 .rail-btn .label {
@@ -233,7 +233,7 @@ button.logo:hover {
 
 .count.hot {
   background: var(--err);
-  color: #fff;
+  color: var(--bg);
 }
 
 .rail.expanded .rail-name,
@@ -296,27 +296,7 @@ button.logo:hover {
 #q::placeholder,
 #msg::placeholder,
 .field::placeholder {
-  color: #7a6f65;
-}
-
-.mode-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: #8f4214;
-  font-weight: 600;
-}
-
-.mode-chip button {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
+  color: var(--muted);
 }
 
 .keys {
@@ -364,7 +344,7 @@ kbd {
   margin: 18px 10px 6px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: #fdf1e4;
+  background: var(--accent-soft);
   color: var(--fg2);
   line-height: 1.5;
 }
@@ -547,11 +527,11 @@ kbd {
   height: 8px;
   flex: none;
   border-radius: 50%;
-  background: #c9bcae;
+  background: var(--line2);
 }
 
 .dot.ok {
-  background: #3f9b5a;
+  background: var(--ok);
 }
 
 .dot.bad {
@@ -808,7 +788,7 @@ kbd {
   padding: 3px;
   border: 0;
   border-radius: 999px;
-  background: #c9bcae;
+  background: var(--line2);
   display: flex;
   justify-content: flex-start;
 }
@@ -908,7 +888,7 @@ kbd {
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
-  border-bottom: 1px solid #f1e8dc;
+  border-bottom: 1px solid var(--line);
 }
 
 .log-row:last-child {
@@ -966,7 +946,7 @@ kbd {
   align-items: center;
   gap: 16px;
   padding: 10px 0;
-  border-bottom: 1px solid #f1e8dc;
+  border-bottom: 1px solid var(--line);
 }
 
 .set-text {
@@ -1071,7 +1051,7 @@ kbd {
   padding: 10px 14px;
   border-radius: 16px 16px 4px 16px;
   background: var(--fg);
-  color: #fffaf3;
+  color: var(--bg);
   font-size: 14px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -1128,7 +1108,7 @@ kbd {
 .mie-text code {
   font-family: var(--mono);
   font-size: 12.5px;
-  background: #f3e9dc;
+  background: var(--hover);
   padding: 1px 5px;
   border-radius: 5px;
 }
@@ -1151,7 +1131,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f3e9dc;
+  background: var(--hover);
   color: var(--muted);
 }
 
@@ -1642,7 +1622,7 @@ kbd {
 .btn.primary.danger {
   background: var(--err);
   border-color: var(--err);
-  color: #fff;
+  color: var(--bg);
 }
 
 .addon-manage {
@@ -1930,4 +1910,15 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Link trong tin nhắn / mô tả: theo màu theme thay vì xanh mặc định của trình duyệt. */
+.mie-text a,
+.view a {
+  color: var(--accent);
+}
+
+/* Thanh cuộn theo màu theme. */
+html {
+  scrollbar-color: var(--line2) transparent;
 }

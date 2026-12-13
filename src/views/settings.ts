@@ -8,6 +8,34 @@ import * as publicMcp from "./public-mcp";
 
 let settings: Settings | null = null;
 let bodyEl: HTMLElement;
+let tabsEl: HTMLElement;
+
+// Trang dài nên chia tab (giống trang Addon). Tab đang mở được nhớ lại.
+const TABS = [
+  { id: "general", key: "setTabGeneral" },
+  { id: "cat", key: "setTabCat" },
+  { id: "addons", key: "setTabAddons" },
+  { id: "claude", key: "setTabClaude" },
+] as const;
+type SettingsTab = (typeof TABS)[number]["id"];
+const TAB_KEY = "mie.settingsTab";
+let tab: SettingsTab = (TABS.find((x) => x.id === localStorage.getItem(TAB_KEY))?.id ?? "general") as SettingsTab;
+
+function renderTabs() {
+  tabsEl.replaceChildren(
+    ...TABS.map((x) =>
+      h("button.tab", { type: "button", role: "tab", "aria-selected": String(x.id === tab), onclick: () => selectTab(x.id) }, t(x.key)),
+    ),
+  );
+}
+
+export function selectTab(id: SettingsTab) {
+  tab = id;
+  localStorage.setItem(TAB_KEY, id);
+  renderTabs();
+  render();
+  bodyEl.scrollTop = 0;
+}
 let claudeVersion = "";
 let sessionDir = "";
 let sizeTimer: number | undefined;
@@ -73,48 +101,57 @@ export function render() {
   breakSel.value = String(s.breakMin);
   breakSel.addEventListener("change", () => save({ breakMin: Number(breakSel.value) }));
 
-  bodyEl.replaceChildren(
-    section(t("secLanguage"), setRow(t("langLabel"), t("langHint"), langSel)),
-    section(
-      t("secCat"),
-      setRow(t("catSkin"), t("catSkinHint"), skinBtn),
-      setRow(t("catSize"), t("catSizeHint"), h("div.inline", {}, size, sizeVal, sizeReset)),
-    ),
-    section(
-      t("secSound"),
-      setRow(t("soundOn"), t("soundHint"), switchEl(s.sound, t("soundOn"), (on) => save({ sound: on }))),
-      setRow(t("volume"), "", h("div.inline", {}, volume, h("button.btn", { type: "button", onclick: () => play("reminder", true) }, t("test")))),
-    ),
-    section(t("secReminders"), setRow(t("breakLabel"), t("breakHint"), breakSel)),
-    section(
-      t("secAddons"),
-      setRow(t("addonsManage"), t("addonsManageHint"), h("div.inline", {}, h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("addons") }, t("navAddons")), h("button.btn", { type: "button", onclick: () => addonsApi.openDir() }, t("aOpenFolder")))),
-      setRow(t("addonDev"), t("addonDevHint"), switchEl(!!s.addonDevMode, t("addonDev"), (on) => save({ addonDevMode: on }))),
-    ),
-    section(t("secStartup"), setRow(t("autostart"), t("autostartHint"), switchEl(s.autostart, t("autostart"), (on) => save({ autostart: on })))),
-    section(
-      t("secClaude"),
-      setRow(t("version"), claudeVersion ? t("claudeFound") : t("claudeNotFound"), h("span.pill", {}, claudeVersion || "—")),
-      setRow(
-        t("sessionFolder"),
-        sessionDir,
-        h(
-          "div.inline",
-          {},
-          h("button.btn", { type: "button", onclick: () => chatApi.openDir() }, t("aOpenFolder")),
-          h("button.btn", { type: "button", onclick: () => chatApi.newSession().then(() => toast(t("tNewSessionNext"))) }, t("newSession")),
+  const groups: Record<SettingsTab, HTMLElement[]> = {
+    general: [
+      section(t("secLanguage"), setRow(t("langLabel"), t("langHint"), langSel)),
+      section(t("secStartup"), setRow(t("autostart"), t("autostartHint"), switchEl(s.autostart, t("autostart"), (on) => save({ autostart: on })))),
+      section(
+        t("secShortcuts"),
+        setRow("Ctrl + Shift + Space", t("scHotkeyHint"), h("span")),
+        setRow(t("scLeft"), t("scLeftHint"), h("span")),
+        setRow(t("scRight"), t("scRightHint"), h("span")),
+      ),
+      section(t("secAbout"), h("p.about", {}, t("aboutText"))),
+    ],
+    cat: [
+      section(
+        t("secCat"),
+        setRow(t("catSkin"), t("catSkinHint"), skinBtn),
+        setRow(t("catSize"), t("catSizeHint"), h("div.inline", {}, size, sizeVal, sizeReset)),
+      ),
+      section(
+        t("secSound"),
+        setRow(t("soundOn"), t("soundHint"), switchEl(s.sound, t("soundOn"), (on) => save({ sound: on }))),
+        setRow(t("volume"), "", h("div.inline", {}, volume, h("button.btn", { type: "button", onclick: () => play("reminder", true) }, t("test")))),
+      ),
+      section(t("secReminders"), setRow(t("breakLabel"), t("breakHint"), breakSel)),
+    ],
+    addons: [
+      section(
+        t("secAddons"),
+        setRow(t("addonsManage"), t("addonsManageHint"), h("div.inline", {}, h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("addons") }, t("navAddons")), h("button.btn", { type: "button", onclick: () => addonsApi.openDir() }, t("aOpenFolder")))),
+        setRow(t("addonDev"), t("addonDevHint"), switchEl(!!s.addonDevMode, t("addonDev"), (on) => save({ addonDevMode: on }))),
+      ),
+    ],
+    claude: [
+      section(
+        t("secClaude"),
+        setRow(t("version"), claudeVersion ? t("claudeFound") : t("claudeNotFound"), h("span.pill", {}, claudeVersion || "—")),
+        setRow(
+          t("sessionFolder"),
+          sessionDir,
+          h(
+            "div.inline",
+            {},
+            h("button.btn", { type: "button", onclick: () => chatApi.openDir() }, t("aOpenFolder")),
+            h("button.btn", { type: "button", onclick: () => chatApi.newSession().then(() => toast(t("tNewSessionNext"))) }, t("newSession")),
+          ),
         ),
       ),
-    ),
-    publicMcp.section(),
-    section(
-      t("secShortcuts"),
-      setRow("Ctrl + Shift + Space", t("scHotkeyHint"), h("span")),
-      setRow(t("scLeft"), t("scLeftHint"), h("span")),
-      setRow(t("scRight"), t("scRightHint"), h("span")),
-    ),
-    section(t("secAbout"), h("p.about", {}, t("aboutText"))),
-  );
+      publicMcp.section(),
+    ],
+  };
+  bodyEl.replaceChildren(...groups[tab]);
 }
 
 export function focus() {
@@ -123,7 +160,9 @@ export function focus() {
 
 export function init(sectionEl: HTMLElement) {
   bodyEl = h("div.tool-scroll.settings", { tabindex: "-1" });
-  sectionEl.append(h("header.tool-head", {}, h("div.tool-title", {}, h("h1", {}, t("settingsTitle")), h("div.sub", {}, t("settingsSub")))), bodyEl);
+  tabsEl = h("div.tabs", { role: "tablist", "aria-label": t("settingsTitle") });
+  renderTabs();
+  sectionEl.append(h("header.tool-head", {}, h("div.tool-title", {}, h("h1", {}, t("settingsTitle")), h("div.sub", {}, t("settingsSub")))), tabsEl, bodyEl);
   settingsApi.get().then((s) => {
     settings = s;
     render();
