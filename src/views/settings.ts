@@ -129,7 +129,7 @@ export function render() {
     addons: [
       section(
         t("secAddons"),
-        setRow(t("addonsManage"), t("addonsManageHint"), h("div.inline", {}, h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("addons") }, t("navAddons")), h("button.btn", { type: "button", onclick: () => addonsApi.openDir() }, t("aOpenFolder")))),
+        setRow(t("addonsManage"), t("addonsManageHint"), h("div.inline", {}, h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("addons") }, t("navAddons")), h("button.btn", { type: "button", onclick: () => addonsApi.openDir().catch((e) => toast(String(e))) }, t("aOpenFolder")))),
         setRow(t("addonDev"), t("addonDevHint"), switchEl(!!s.addonDevMode, t("addonDev"), (on) => save({ addonDevMode: on }))),
       ),
     ],

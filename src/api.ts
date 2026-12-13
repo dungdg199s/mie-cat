@@ -358,6 +358,8 @@ export const chatApi = {
   /** `true`: Mie đang chạy lượt ẩn lưu điều cần nhớ của phiên cũ (xong thì có event `memo_done`). */
   newSession: async (): Promise<boolean> => (inTauri ? invoke("chat_new_session") : false),
   compact: async (): Promise<void> => (inTauri ? invoke("chat_compact") : undefined),
+  /** Bật / tắt Voice typing của Windows (Win+H) cho ô đang focus. */
+  voiceTyping: async (): Promise<void> => (inTauri ? invoke("voice_typing") : undefined),
   info: async (): Promise<{ dir: string; session: string | null; busy: boolean }> =>
     inTauri ? invoke("chat_info") : { dir: "%APPDATA%\\com.miecat.app\\claude", session: null, busy: false },
   status: async (): Promise<string> => (inTauri ? invoke("claude_status") : "mock (browser)"),

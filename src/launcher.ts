@@ -976,6 +976,16 @@ async function attach(jobs: Promise<Attachment>[]) {
 }
 
 $("#attach-btn").addEventListener("click", () => fileInput.click());
+// 🎤: Voice typing có sẵn của Windows gõ chữ thẳng vào ô chat (người dùng sửa rồi mới gửi).
+$("#mic-btn").addEventListener("click", async () => {
+  msgInput.focus();
+  try {
+    await chatApi.voiceTyping();
+    toast(t("voiceHint"));
+  } catch (e) {
+    toast(String(e));
+  }
+});
 fileInput.addEventListener("change", () => {
   const files = [...(fileInput.files ?? [])];
   fileInput.value = "";
@@ -1072,6 +1082,7 @@ chatApi.info().then((i) => {
 });
 sendBtn.innerHTML = ICON.send;
 $("#attach-btn").innerHTML = ICON.clip;
+$("#mic-btn").innerHTML = ICON.mic;
 refresh();
 showView("search");
 

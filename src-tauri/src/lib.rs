@@ -14,9 +14,11 @@ mod permissions;
 mod public_mcp;
 mod schedule;
 mod settings;
+mod shell;
 mod store;
 mod todo;
 mod tools;
+mod voice;
 
 use std::sync::Mutex;
 use std::thread;
@@ -537,6 +539,7 @@ pub fn run() {
             claude::claude_status,
             claude::chat_open_dir,
             claude::chat_compact,
+            voice::voice_typing,
             inbox::chat_attach_path,
             inbox::chat_attach_bytes,
             inbox::chat_open_file,

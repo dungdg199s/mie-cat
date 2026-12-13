@@ -128,7 +128,10 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
    markdown, tự đọc `document.xml`), đọc ngoài thư mục app thì qua thẻ duyệt như `Read`. `write_xlsx`
    (rust_xlsxwriter: dòng đầu in đậm + cố định, công thức `=...`, tự giãn cột) và `write_docx` (markdown → docx tự
    dựng) chỉ ghi vào `outputs\`. Thẻ kết quả (và file Mie `Write` vào `outputs\`) có nút Mở file / Mở thư mục.
-5. **Giọng nói** bằng nhận dạng có sẵn của Windows.
+5. ✅ **Giọng nói** (đã làm, `voice.rs`): đã thử máy thật: API nhận dạng gọi trực tiếp (WinRT `SpeechRecognizer`,
+   SAPI) chỉ có gói en-US và Windows không có gói tiếng Việt cho loại này. Voice typing của Windows 11 (Win+H) thì có
+   tiếng Việt (qua mạng), nên chọn cách này: nút 🎤 focus ô chat rồi gửi Win+H (`SendInput`), Windows gõ chữ vào ô để
+   người dùng sửa trước khi gửi. Ngôn ngữ theo ngôn ngữ nhập đang chọn của Windows.
 6. **Mie tự viết addon**.
 
 Ví dụ "báo cáo tài chính từ doc.xlsx" chạy được từ hết giai đoạn 4: đọc file, hỏi lại chỗ chưa rõ, xuất báo cáo,

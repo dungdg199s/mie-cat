@@ -627,19 +627,18 @@ pub fn list_cat_skins(app: AppHandle) -> Vec<SkinInfo> {
 // ---------- Quản lý ----------
 
 #[tauri::command]
-pub fn open_addons_dir(app: AppHandle, id: Option<String>) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
+// async: mở Explorer trên luồng chính (lệnh đồng bộ) làm treo cả app trên Windows.
+pub async fn open_addons_dir(app: AppHandle, id: Option<String>) -> Result<(), String> {
     let dir = match id {
         Some(id) => addon_path(&app, &id).ok_or("addon not found")?,
         None => {
+            // Chưa cài addon nào thì thư mục chưa có: tạo trước, không thì Explorer không mở được.
             let d = addons_dir(&app).ok_or("no app data dir")?;
-            let _ = fs::create_dir_all(&d);
+            fs::create_dir_all(&d).map_err(|e| format!("Cannot create {}: {e}", d.display()))?;
             d
         }
     };
-    app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    crate::shell::open_folder(&dir)
 }
 
 // async: bật lại gadget là tạo cửa sổ; làm trong lệnh đồng bộ (luồng chính) thì treo trên Windows.

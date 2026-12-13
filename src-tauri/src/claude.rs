@@ -673,11 +673,8 @@ pub async fn claude_status() -> Result<String, String> {
     }
 }
 
-/// Mở thư mục phiên trong Explorer.
+/// Mở thư mục phiên trong Explorer. async: mở Explorer trên luồng chính làm treo app.
 #[tauri::command]
-pub fn chat_open_dir(app: AppHandle, state: State<ChatState>) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_path(state.dir.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+pub async fn chat_open_dir(state: State<'_, ChatState>) -> Result<(), String> {
+    crate::shell::open_folder(&state.dir)
 }

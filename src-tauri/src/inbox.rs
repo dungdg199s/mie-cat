@@ -198,10 +198,11 @@ pub fn attachment_lines(work: &Path, paths: &[String]) -> String {
 }
 
 /// Mở file kết quả (hoặc hiện nó trong Explorer). Chỉ file trong thư mục làm việc của Mie.
+/// async: mở file / Explorer trên luồng chính làm treo app.
 #[tauri::command]
-pub fn chat_open_file(
+pub async fn chat_open_file(
     app: AppHandle,
-    state: State<ChatState>,
+    state: State<'_, ChatState>,
     path: String,
     reveal: bool,
 ) -> Result<(), String> {
@@ -222,9 +223,9 @@ pub fn chat_open_file(
         );
     }
     if reveal {
-        app.opener()
-            .reveal_item_in_dir(&full)
-            .map_err(|e| e.to_string())
+        crate::shell::reveal(&full)
+    } else if full.is_dir() {
+        crate::shell::open_folder(&full)
     } else {
         app.opener()
             .open_path(full.to_string_lossy(), None::<&str>)

@@ -239,7 +239,7 @@ function createDialog() {
           toast(at("created", { n: nameIn.value || at("createNamePh") }));
           tab = kind;
           await load();
-          await addonsApi.openDir(id);
+          await openDir(id);
         },
       },
     ],
@@ -276,8 +276,11 @@ async function use(a: AddonInfo) {
   }
 }
 
+/** Mở thư mục addon trong Explorer; lỗi thì báo thay vì im lặng. */
+const openDir = (id?: string) => addonsApi.openDir(id).catch((e) => toast(String(e)));
+
 function moreMenu(a: AddonInfo): HTMLElement {
-  const items: [string, () => unknown, boolean?][] = [[at("openOwnDir"), () => addonsApi.openDir(a.id)]];
+  const items: [string, () => unknown, boolean?][] = [[at("openOwnDir"), () => openDir(a.id)]];
   if (a.dataBytes > 0)
     items.push([
       at("clearData", { s: fmtBytes(a.dataBytes) }),
@@ -643,7 +646,7 @@ export function init(el: HTMLElement) {
       {},
       h("div.tool-title", {}, h("h1", {}, at("title")), subEl),
       h("button.btn", { type: "button", onclick: () => load().then(() => toast(at("reloaded"))) }, at("reload")),
-      h("button.btn", { type: "button", onclick: () => addonsApi.openDir() }, at("openDir")),
+      h("button.btn", { type: "button", onclick: () => openDir() }, at("openDir")),
       h("button.btn", { type: "button", onclick: createDialog }, at("create")),
       h("button.btn.primary", { type: "button", onclick: () => fileInput.click() }, at("install")),
       fileInput,

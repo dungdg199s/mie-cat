@@ -554,7 +554,8 @@ fn declined() -> String {
 const WEBVIEW_TOOLS: &[&str] = &["open_url", "open_in_vscode"];
 
 #[tauri::command]
-pub fn run_tool(app: AppHandle, name: String, args: Value) -> Result<Value, String> {
+// async: mở trình duyệt / VS Code trên luồng chính làm treo app.
+pub async fn run_tool(app: AppHandle, name: String, args: Value) -> Result<Value, String> {
     if !WEBVIEW_TOOLS.contains(&name.as_str()) {
         return Err(format!("Tool `{name}` cannot be called from the UI"));
     }
