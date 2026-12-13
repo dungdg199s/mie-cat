@@ -29,6 +29,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 notify-debouncer-mini = "0.8.0"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-mcp-bridge = "0.13.3"
+sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk", "network"] }
+ureq = "3.6.0"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -37,3 +39,6 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }

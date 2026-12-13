@@ -21,6 +21,9 @@
 }
 
 * { box-sizing: border-box; }
+/* Hidden means hidden, even when a class sets display (a common trap: an overlay with
+   display: grid and the hidden attribute still covers everything). */
+[hidden] { display: none !important; }
 
 html, body {
   background: var(--bg);
@@ -28,6 +31,21 @@ html, body {
   font-family: "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.4;
+}
+
+/* Gadget windows are transparent: the gadget draws its own card. */
+html.mie-gadget, html.mie-gadget body { background: transparent; }
+html.mie-dragging, html.mie-dragging * { cursor: grabbing !important; }
+/* A card for gadgets: themed background, rounded, with a soft shadow. Opaque: text on a transparent
+   window loses ClearType and looks faint. */
+.mie-gadget-card {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
 }
 
 h1, h2, h3 { margin: 0 0 8px; line-height: 1.25; }

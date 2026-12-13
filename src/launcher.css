@@ -83,6 +83,18 @@ svg.cat {
   overflow: hidden;
 }
 
+html.maximized .window {
+  inset: 0;
+  border-radius: 0;
+  border: 0;
+}
+
+.tool-head,
+.chat-head,
+.search-bar {
+  user-select: none;
+}
+
 .main {
   flex: 1;
   min-width: 0;
@@ -862,8 +874,8 @@ kbd {
 
 .form-note {
   font-size: 12px;
-  color: #8f4214;
-  background: #fdf1e4;
+  color: color-mix(in srgb, var(--accent) 75%, var(--fg));
+  background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg));
   padding: 8px 10px;
   border-radius: 8px;
 }
@@ -1486,7 +1498,7 @@ kbd {
 .tabs {
   display: flex;
   gap: 4px;
-  padding: 0 24px 10px;
+  padding: 12px 24px 10px;
   flex-wrap: wrap;
 }
 
@@ -1639,6 +1651,43 @@ kbd {
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 2px;
+}
+
+.gadget-copies {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.copy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.copy-btn {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.copy-btn:hover,
+.copy-btn:focus-visible {
+  background: var(--hover);
+  color: var(--fg);
 }
 
 .more-menu {

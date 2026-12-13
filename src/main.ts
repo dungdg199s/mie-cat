@@ -124,6 +124,7 @@ if (inTauri)
     const name = e.payload.name as CatEventName;
     if (!CAT_EVENTS.includes(name)) return;
     if (name === "chat" || name === "taskDone") wake();
+    if (name === "launcher") launcherOpen = !!e.payload.data?.open;
     cat.emit(name, e.payload.data ?? {});
   });
 
@@ -241,6 +242,8 @@ if (inTauri) {
 
 // ---------- Bấm vào mèo ----------
 let lastClickAt = 0;
+/** Launcher đang mở: bấm mèo thì đóng nó (launcher không tự đóng khi bấm ra ngoài). */
+let launcherOpen = false;
 
 function onCatClick() {
   const now = Date.now();
@@ -253,6 +256,11 @@ function onCatClick() {
     setAlertMode(false);
     hush();
     windowApi.openLauncher(kind === "event" ? "events" : kind === "schedule" ? "schedules" : "todo");
+    return;
+  }
+  if (launcherOpen) {
+    launcherOpen = false;
+    void windowApi.hideLauncher();
     return;
   }
   const open = tasks.filter((t) => !t.done).length;

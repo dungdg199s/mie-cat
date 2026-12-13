@@ -10,14 +10,15 @@ changes).
 | `skin` | How the desktop cat looks and moves | ✅ |
 | `theme` | Colors of the launcher | ✅ |
 | `app` | A small app in its own window (e.g. a 2048 game) | ✅ |
-| `gadget` | A desktop widget (clock, CPU meter…) | coming in a later version |
+| `gadget` | A desktop widget (clock, CPU meter…) | ✅ |
 
 Add-ons live in `%APPDATA%\com.miecat.app\addons\`. Open it from the launcher: **Add-ons** page →
 **Open folder**. Mie installs two example skins the first time it runs: **Ginger** (a simple orange
 tabby, the easiest to read) and **Mochi** (an anime-style chibi cat with many expressions, a `THEME`
 colour table at the top and every event handled), plus the app **2048** (`game-2048`, a complete
-game with saved scores that makes Mie cheer) and two themes, **Forest** (`theme-forest`) and
-**Night** (`theme-night`, dark). **New add-on** on the Add-ons page creates a starter
+game with saved scores that makes Mie cheer), the gadgets **Clock** (`clock`, one copy per time zone)
+and **CPU & RAM** (`system-monitor`), and two themes, **Forest** (`theme-forest`) and **Night**
+(`theme-night`, dark). **New add-on** on the Add-ons page creates a starter
 folder for you.
 
 `mie-sdk.d.ts` in the add-ons folder describes the whole SDK. Add
@@ -63,13 +64,14 @@ addons/
 | Field | |
 |---|---|
 | `manifestVersion` | `2`. A manifest without it is a **version 1** skin (see [Version 1 skins](#version-1-skins)) |
-| `type` | `skin`, `app`, `theme` (`gadget` later) |
+| `type` | `skin`, `app`, `gadget`, `theme` |
 | `id` | Optional; must equal the folder name. Used as the folder name when installing from a zip |
 | `name`, `description` | A string, or one string per language (`en`, `vi`, `zh`, `ja`) |
 | `entry` | Default: `cat.js` (skin), `index.js` (app, gadget), `theme.css` (theme) |
 | `icon` | Optional `.svg`, `.png`, `.webp` or `.ico` in your folder |
 | `width` / `height` | Skin drawing area in CSS px (max 220 × 200) |
 | `window` | Apps: `{ "width", "height", "minWidth", "minHeight", "resizable" }` (see [Apps](#apps)) |
+| `gadget` | Gadgets: `{ "width", "height", "dragHandle" }` (see [Gadgets](#gadgets)) |
 | `minAppVersion` | Oldest Mie version your add-on works with |
 | `permissions` | Extra abilities; the user is asked once (see [Permissions](#permissions)) |
 | `settings` | Options the user can change on the Add-ons page (see [Settings](#settings)) |
@@ -213,6 +215,79 @@ CSS, and these classes:
 | `<dialog class="mie-dialog">` | A simple dialog |
 | `mie-row`, `mie-stack`, `mie-grow`, `mie-pad`, `mie-scroll`, `muted`, `mono` | Layout helpers |
 
+## Gadgets
+
+A gadget is a small widget on the desktop. The user adds copies from the Add-ons page (**Gadgets** tab →
+**Add to desktop**), the **Gadgets** button in the launcher or the tray menu → **Gadgets**. Each copy has
+its own window, position, settings and storage, so two clocks can show two time zones. Gadgets sit
+**under** other windows; right click a gadget for Mie's menu: **Settings…**, **Lock position**,
+**Always on top**, **Add another** and **Remove this gadget**. Mie puts the copies back where they were
+the next time it starts. A gadget can have up to 8 copies.
+
+```json
+{
+  "manifestVersion": 2,
+  "type": "gadget",
+  "name": { "en": "Clock", "vi": "Đồng hồ" },
+  "icon": "icon.svg",
+  "entry": "index.js",
+  "gadget": { "width": 230, "height": 112, "dragHandle": "[data-drag]" },
+  "settings": [{ "key": "h24", "type": "boolean", "label": "24-hour clock", "default": true }]
+}
+```
+
+`width` × `height` is the window size (40–800 px, default 200 × 120). The window is **transparent**: draw
+your own background (the UI kit's `mie-gadget-card` class is a themed rounded card). The user drags the
+gadget by elements matching `dragHandle` (a CSS selector, default `[data-drag]`); buttons and inputs
+inside it still work.
+
+```js
+import { MieGadget } from "/__sdk.js";
+
+export default class Clock extends MieGadget {
+  mount() {
+    this.root.innerHTML = `<div class="mie-gadget-card" data-drag><b class="t"></b></div>`;
+    const tick = () => (this.root.querySelector(".t").textContent = new Date().toLocaleTimeString());
+    tick();
+    setInterval(tick, 1000);
+    this.onSettings((s) => {});  // this copy's settings changed (right click → Settings…)
+  }
+  onLock(locked) {}              // the user locked / unlocked the position
+}
+```
+
+| | |
+|---|---|
+| `this.settings` | Settings of **this copy** (each copy has its own) |
+| `this.instance.n` | Number of this copy (1, 2, …) |
+| `this.instance.storage` | Storage of this copy only (same methods as `this.storage`, which is shared by all copies) |
+| `this.instance.locked` | Position locked from the right-click menu |
+| `this.cat` | Same as in apps: `say`, `mood`, `action` |
+
+Right click opens Mie's menu unless your code calls `preventDefault()` on the `contextmenu` event.
+
+### Data for apps and gadgets
+
+These need a [permission](#permissions); without it the call rejects with an error starting with
+`PermissionDenied`.
+
+| | Permission | |
+|---|---|---|
+| `this.system.read(["cpu", "ram", "disk", "net"])` | `system` | `{ cpu: { usage, cores }, ram: { total, used }, disk: [{ name, mount, total, used }], net: { rx, tx } }` (bytes, bytes/s) |
+| `this.system.subscribe(fields, ms, fn)` | `system` | Calls `fn(reading)` now and every `ms` (at least 1000), paused while hidden. Returns a stop function |
+| `this.battery()` | `battery` | `{ present, level, charging, plugged, secondsLeft }` |
+| `this.fetch(url, { method, headers, body })` | `network:<domain>` | `{ status, ok, contentType, body, text(), json() }` |
+| `this.mie.tasks()`, `this.mie.onTasks(fn)` | `mie:tasks` | `[{ id, text, due, done }]`; `fn` runs when the to-do list changes |
+| `this.mie.events()`, `this.mie.onEvents(fn)` | `mie:events` | `[{ id, title, start, end, allDay }]` |
+
+`this.fetch` goes through Mie, not the browser: **https only**, only hosts listed exactly in your
+`network:` permissions (`network:api.open-meteo.com` does not cover `x.api.open-meteo.com`), no
+redirects, request body up to 64 KB, response up to 1 MB, 30 requests a minute. Only the headers
+`Accept`, `Accept-Language` and `Content-Type` are sent.
+
+Each gadget copy is a separate WebView2 window (roughly 20–40 MB of memory each), so keep the number of
+copies reasonable.
+
 ## The SDK (every add-on type)
 
 | Helper | |
@@ -297,9 +372,9 @@ Calling an API without permission fails with `PermissionDenied`.
 | Permission | Allows | Status |
 |---|---|---|
 | `clipboard` | `this.clipboard.write()` | ✅ |
-| `system`, `battery` | CPU, memory, disk, network, battery | gadgets, later |
-| `network:<domain>` | Requests to that domain (HTTPS) | gadgets, later |
-| `mie:tasks`, `mie:events` | Read Mie's to-dos and events | later |
+| `system`, `battery` | CPU, memory, disk, network, battery | ✅ apps, gadgets |
+| `network:<domain>` | `this.fetch()` to that domain (HTTPS) | ✅ apps, gadgets |
+| `mie:tasks`, `mie:events` | Read Mie's to-dos and events | ✅ apps, gadgets |
 
 ## Themes
 
@@ -351,8 +426,9 @@ onPet() {
 Add-ons run in a sandboxed frame so that an add-on from someone else can't harm your computer:
 
 - No access to Mie's data, Tauri, Claude or the file system; only the SDK above.
-- **No network**: scripts, styles, images, fonts, sounds and `fetch()` can only reach the add-on's own
-  folder. Remote URLs are blocked.
+- **No direct network**: scripts, styles, images, fonts, sounds and the browser's `fetch()` can only
+  reach the add-on's own folder. Remote URLs are blocked; apps and gadgets use `this.fetch()` with a
+  `network:<domain>` permission instead.
 - `alert()`, popups, forms and navigation are blocked.
 - Errors are shown on the Add-ons page, and Mie falls back to the default cat if a skin can't load.
 

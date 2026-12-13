@@ -70,25 +70,27 @@ class Listeners {
  * 1 MB per value. Every method returns a Promise.
  */
 class AddonStorage {
-  constructor() {
+  /** @param {string} prefix  RPC prefix: "storage." (whole add-on) or "instance.storage." (one gadget copy). */
+  constructor(prefix = "storage.") {
     this._l = new Listeners();
+    this._p = prefix;
   }
   /** The saved value, or `fallback` when there is none. */
   async get(key, fallback = null) {
-    const v = await call("storage.get", { key: String(key) });
+    const v = await call(`${this._p}get`, { key: String(key) });
     return v === null || v === undefined ? fallback : v;
   }
   set(key, value) {
-    return call("storage.set", { key: String(key), value: value === undefined ? null : value });
+    return call(`${this._p}set`, { key: String(key), value: value === undefined ? null : value });
   }
   remove(key) {
-    return call("storage.remove", { key: String(key) });
+    return call(`${this._p}remove`, { key: String(key) });
   }
   keys() {
-    return call("storage.keys");
+    return call(`${this._p}keys`);
   }
   clear() {
-    return call("storage.clear");
+    return call(`${this._p}clear`);
   }
   /** Another window of the same addon (or "Clear data") changed a value. `key` is null after clear. */
   onChange(fn) {
@@ -376,12 +378,71 @@ function catApi() {
   };
 }
 
+const MIN_POLL_MS = 1000;
+
+/**
+ * Data an app or gadget can read once the user allows it (see "permissions" in manifest.json).
+ * A call without the permission rejects with an error starting with "PermissionDenied".
+ */
+function addDataApis(addon) {
+  /** CPU, RAM, disks, network. Needs "system". */
+  addon.system = {
+    /** One reading: `{ cpu: { usage, cores }, ram: { total, used }, disk: [{ name, mount, total, used }], net: { rx, tx } }` (bytes, bytes/s). */
+    read: (fields = []) => call("system", { fields: [].concat(fields).map(String) }),
+    /**
+     * Call `fn(reading)` now and every `ms` milliseconds (at least 1000). Returns a function that stops it.
+     * Readings pause while the window is hidden.
+     */
+    subscribe: (fields, ms, fn) => {
+      let stopped = false;
+      let timer = 0;
+      const tick = async () => {
+        if (stopped) return;
+        if (!document.hidden) {
+          try {
+            fn(await addon.system.read(fields));
+          } catch (e) {
+            send({ type: "error", message: `system: ${e?.message ?? e}` });
+          }
+        }
+        if (!stopped) timer = setTimeout(tick, Math.max(MIN_POLL_MS, Number(ms) || MIN_POLL_MS));
+      };
+      tick();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+      };
+    },
+  };
+  /** Battery: `{ present, level, charging, plugged, secondsLeft }` (null if unknown). Needs "battery". */
+  addon.battery = () => call("battery");
+  /**
+   * Fetch through Mie: https only, only the domains in your "network:<domain>" permissions, no redirects,
+   * response up to 1 MB, 30 requests a minute. `opts`: { method: "GET" | "POST", headers, body }.
+   * Resolves with `{ status, ok, contentType, body, text(), json() }`.
+   */
+  addon.fetch = async (url, opts = {}) => {
+    const r = await call("fetch", { url: String(url), method: opts.method, headers: opts.headers, body: opts.body === undefined ? undefined : String(opts.body) });
+    return { ...r, text: () => r.body, json: () => JSON.parse(r.body) };
+  };
+  /** Mie's to-do list and calendar (read only). Needs "mie:tasks" / "mie:events". */
+  addon.mie = {
+    /** `[{ id, text, due, done }]` (due: epoch ms or null). */
+    tasks: () => call("mie.tasks"),
+    /** `[{ id, title, start, end, allDay }]` (epoch ms). */
+    events: () => call("mie.events"),
+    onTasks: (fn) => addon.on("tasksChanged", fn),
+    onEvents: (fn) => addon.on("eventsChanged", fn),
+  };
+}
+
 /** An app: opens in its own window with Mie's title bar. Mie's UI kit (ui.css) is already loaded. */
 export class MieApp extends MieAddon {
   constructor(root, ctx) {
     super(root, ctx);
     /** Talk to the cat: `this.cat.say("2048!")`, `this.cat.mood("happy", 3000)`, `this.cat.action("dance")`. */
     this.cat = catApi();
+    addDataApis(this);
   }
 
   /** Speech bubble above the cat (same as `this.cat.say`). */
@@ -414,8 +475,25 @@ export class MieApp extends MieAddon {
   }
 }
 
-/** A gadget: a small widget on the desktop. */
-export class MieGadget extends MieAddon {}
+/**
+ * A gadget: a small widget on the desktop. Each copy the user adds runs in its own window and has its
+ * own settings and `this.instance.storage`. The window is transparent: draw your own background.
+ * Drag it by an element matching "dragHandle" in manifest.json (default `[data-drag]`); right click
+ * opens Mie's menu (settings, lock, always on top, add another, remove).
+ */
+export class MieGadget extends MieAddon {
+  constructor(root, ctx) {
+    super(root, ctx);
+    const inst = ctx.instance ?? {};
+    /** This copy: `n` (1, 2, …), `locked` (position locked), `storage` (data of this copy only). */
+    this.instance = { n: Number(inst.n) || 1, locked: !!inst.locked, storage: new AddonStorage("instance.storage.") };
+    this.cat = catApi();
+    addDataApis(this);
+  }
+
+  /** The user locked (`true`) or unlocked the position from the right-click menu. */
+  onLock(locked) {}
+}
 
 // ---------- Boot ----------
 
@@ -468,8 +546,64 @@ function applyTheme(theme) {
   for (const [k, v] of Object.entries(theme?.vars ?? {})) if (/^--[a-z0-9-]+$/.test(k)) root.style.setProperty(k, String(v));
 }
 
+/**
+ * Gadget: press on the drag handle → move the window (the SDK keeps the pointer and sends how far it
+ * moved; Mie moves the window). Right click → Mie's menu.
+ */
+function wireGadget(handle) {
+  document.documentElement.classList.add("mie-gadget");
+  const sel = typeof handle === "string" && handle ? handle : "[data-drag]";
+  let drag = null;
+  let frame = 0;
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    let hit = false;
+    try {
+      hit = !!e.target.closest(sel);
+    } catch {
+      hit = false;
+    }
+    if (!hit || e.target.closest("button, input, select, textarea, a, [contenteditable]")) return;
+    e.preventDefault();
+    drag = { id: e.pointerId, x: e.screenX, y: e.screenY, el: e.target, moved: false };
+    try {
+      e.target.setPointerCapture(e.pointerId);
+    } catch {}
+    document.documentElement.classList.add("mie-dragging");
+    send({ type: "drag-start" });
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.screenX - drag.x;
+    const dy = e.screenY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    drag.moved = true;
+    // One move per frame is enough.
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => send({ type: "drag-move", dx, dy }));
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    try {
+      drag.el.releasePointerCapture(drag.id);
+    } catch {}
+    drag = null;
+    document.documentElement.classList.remove("mie-dragging");
+    send({ type: "drag-end" });
+  };
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  // A gadget can use its own context menu by calling preventDefault() itself.
+  window.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    send({ type: "menu" });
+  });
+}
+
 async function start(AddonClass, kind, m) {
   const theme = m.theme && typeof m.theme === "object" ? m.theme : { id: "", vars: {} };
+  if (kind === "gadget") wireGadget(m.instance?.dragHandle);
   if (kind !== "skin") {
     applyTheme(theme);
     await loadUiKit();
@@ -482,6 +616,7 @@ async function start(AddonClass, kind, m) {
     type: kind,
     settings: m.settings && typeof m.settings === "object" ? m.settings : {},
     theme,
+    instance: m.instance && typeof m.instance === "object" ? m.instance : undefined,
   });
   if (pendingVolume !== null) addon.volume = pendingVolume;
   Promise.resolve()
@@ -536,6 +671,13 @@ function handle(AddonClass, kind, m) {
       addon._events.emit(name, data);
       return;
     }
+  }
+  if (addon instanceof MieGadget) {
+    if (m.type === "lock") {
+      addon.instance.locked = !!m.locked;
+      addon.onLock(addon.instance.locked);
+    }
+    return;
   }
   if (addon instanceof MieApp) {
     if (m.type === "show") addon.onShow();

@@ -28,6 +28,7 @@ import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
 import { addonsApi } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons";
 const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView };
@@ -84,11 +85,15 @@ function showView(v: View) {
   }
 }
 
+/** Add-ons page tabs that have their own rail button. */
+const RAIL_TABS: Partial<Record<string, string>> = { app: "apps", gadget: "gadgets" };
+
 function markRail(v: View) {
   for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
     const nav = b.dataset.nav;
-    const appsTab = v === "addons" && addonsView.currentTab() === "app";
-    const active = (nav === v && !(nav === "addons" && appsTab)) || (nav === "apps" && appsTab) || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
+    // The Apps / Gadgets buttons light up instead of Add-ons while their tab is open.
+    const railTab = v === "addons" ? RAIL_TABS[addonsView.currentTab()] : undefined;
+    const active = (nav === v && !(nav === "addons" && railTab)) || (!!railTab && nav === railTab) || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
     b.classList.toggle("active", active);
     if (active) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
@@ -107,8 +112,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav
     const nav = b.dataset.nav!;
     if (nav === "search") setMode("all");
     else if (nav === "history") setMode("history");
-    else if (nav === "apps") {
-      addonsView.selectTab("app");
+    else if (nav === "apps" || nav === "gadgets") {
+      addonsView.selectTab(nav === "apps" ? "app" : "gadget");
       showView("addons");
     } else showView(nav as View);
   });
@@ -933,4 +938,24 @@ if ("__TAURI_INTERNALS__" in window) {
     showView("addons");
     addonsView.installFromPath(zip);
   });
+}
+
+// ---------- Launcher là một cửa sổ: kéo đầu trang để dời, kéo viền để đổi cỡ ----------
+// Viền: Tauri tự lo (cửa sổ không khung nhưng resizable). Đầu trang: chỗ trống trên thanh tiêu đề
+// của từng màn hình, ô tìm kiếm và thanh bên trái. Bấm đúp → phóng to / thu lại.
+const DRAG_AREAS = ".tool-head, .chat-head, .search-bar, .rail";
+const NO_DRAG = "button, input, select, textarea, a, label, kbd, [contenteditable], .mode-chip, .no-drag";
+if ("__TAURI_INTERNALS__" in window) {
+  const win = getCurrentWindow();
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    if (!e.target.closest(DRAG_AREAS) || e.target.closest(NO_DRAG)) return;
+    e.preventDefault();
+    if (e.detail === 2) void win.toggleMaximize();
+    else void win.startDragging();
+  });
+  // Phóng to: bỏ lề trong suốt và bo góc để thẻ phủ kín màn hình.
+  const syncMax = async () => document.documentElement.classList.toggle("maximized", await win.isMaximized());
+  void win.onResized(() => void syncMax());
+  void syncMax();
 }

@@ -402,7 +402,7 @@ export const addonsApi = {
   dropZip: (path: string): Promise<void> => invoke("addon_drop_zip", { path }),
   migrate: (id: string): Promise<void> => invoke("addon_migrate", { id }),
   migrateUndo: (id: string): Promise<void> => invoke("addon_migrate_undo", { id }),
-  create: (kind: "skin" | "theme" | "app", name: string): Promise<string> => invoke("addon_create", { kind, name }),
+  create: (kind: "skin" | "theme" | "app" | "gadget", name: string): Promise<string> => invoke("addon_create", { kind, name }),
   /** Open an app add-on in its own window (focus it if already open). */
   openApp: (id: string): Promise<void> => invoke("open_addon_app", { id }),
   appInfo: (id: string): Promise<{ id: string; name: Json; icon: string | null; resizable: boolean }> => invoke("addon_app_info", { id }),
@@ -410,6 +410,27 @@ export const addonsApi = {
   /** An app / gadget asks the cat: say, mood or action (rate limited in Rust). */
   cat: (id: string, op: "say" | "mood" | "action", params: Record<string, unknown>): Promise<void> =>
     inTauri ? invoke("addon_cat", { id, op, params }) : off(undefined),
+  /** Permission-gated data for apps / gadgets (checked in Rust). */
+  system: (id: string, fields: string[]): Promise<Json> => (inTauri ? invoke("addon_system", { id, fields }) : off({})),
+  battery: (id: string): Promise<Json> => (inTauri ? invoke("addon_battery", { id }) : off(null)),
+  fetch: (id: string, url: string, method?: string, headers?: Record<string, string>, body?: string): Promise<Json> =>
+    invoke("addon_fetch", { id, url, method: method ?? null, headers: headers ?? null, body: body ?? null }),
+  mie: (id: string, what: "tasks" | "events"): Promise<Json> => (inTauri ? invoke("addon_mie", { id, what }) : off([])),
+  // ---------- Gadgets ----------
+  gadgetAdd: (id: string): Promise<number> => invoke("gadget_add", { id }),
+  gadgetRemove: (id: string, n: number): Promise<void> => invoke("gadget_remove", { id, n }),
+  gadgetList: (): Promise<{ id: string; n: number }[]> => (inTauri ? invoke("gadget_list") : off([])),
+  gadgetSettingsGet: (id: string, n: number): Promise<Record<string, Json>> => invoke("gadget_settings_get", { id, n }),
+  gadgetSettingsSet: (id: string, n: number, values: Record<string, Json>): Promise<Record<string, Json>> =>
+    invoke("gadget_settings_set", { id, n, values }),
+  /** A gadget was added / removed (tray, right-click menu, Add-ons page). */
+  onGadgetsChanged: (fn: () => void): Promise<() => void> => (inTauri ? listen("gadgets-changed", () => fn()) : off(() => {})),
+  /** Right-click menu → Settings on a gadget: open its settings form in the launcher. */
+  onGadgetSettingsOpen: (fn: (e: { id: string; n: number }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string; n: number }>("gadget-settings-open", (e) => fn(e.payload)) : off(() => {}),
+  /** Tray asked to open an add-on that still needs permissions: ask here first. */
+  onUseRequest: (fn: (e: { id: string }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string }>("addon-use", (e) => fn(e.payload)) : off(() => {}),
   /** Add-on list or files changed. `dev`: a file was edited (dev mode); `ids` empty = maybe all. */
   onChanged: (fn: (e: { ids: string[]; dev: boolean }) => void): Promise<() => void> =>
     inTauri ? listen<{ ids: string[]; dev: boolean }>("addons-changed", (e) => fn(e.payload)) : off(() => {}),

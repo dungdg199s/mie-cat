@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "addon-gadget",
+  "description": "Add-on gadget windows (a sandboxed iframe on the desktop): app events only. Dragging and the right-click menu go through Mie's own commands (gadget_drag, gadget_menu), which check the lock and the window label.",
+  "windows": ["gadget-*"],
+  "permissions": ["core:event:default"]
+}

@@ -117,6 +117,15 @@ Problems to solve:
 - [ ] Nguồn dữ liệu: media đang phát (Windows media session), GPU, nhiệt độ.
 - [ ] Một cửa sổ phủ màn hình cho nhiều gadget (tiết kiệm RAM) nếu đo thấy cần.
 - [ ] Bố cục / profile gadget (lưu và đổi nhanh cả bộ).
+- [ ] **Win+D / "Show desktop":** gadget dùng `always_on_bottom` của Tauri, chưa gắn vào `WorkerW` như
+      Rainmeter, nên Win+D có thể ẩn gadget. Thử trên máy thật; nếu cần thì gắn cửa sổ vào `WorkerW` (Win32).
+- [ ] Đo RAM thực tế với 5 gadget (mỗi bản một WebView2) rồi chỉnh giới hạn 8 bản / gadget nếu cần.
+- [ ] Gadget đổi cỡ được (`gadget.resizable`, `onResize`).
+
+## Theme
+- [ ] `src/launcher.css` còn hơn chục màu đặt cứng (vạch kẻ `#f1e8dc`, nền `#f3e9dc`, chữ `#8f4214`,
+      `#7a6f65`…) không theo theme: trông lệch khi dùng theme tối. Thay bằng biến (`--line`, `--hover`,
+      `--accent`…) hoặc `color-mix()`.
 
 ## Menu / cài đặt
 - [ ] Menu chuột phải trên con mèo.

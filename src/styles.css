@@ -51,6 +51,8 @@ body {
 
 .bubble {
   position: absolute;
+  /* Trên con mèo: câu dài (3 dòng) chạm xuống đầu mèo thì vẫn đọc được. */
+  z-index: 2;
   top: 6px;
   left: 50%;
   max-width: 190px;

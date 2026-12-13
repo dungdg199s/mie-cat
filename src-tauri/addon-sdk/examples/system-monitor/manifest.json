@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "type": "gadget",
+  "id": "system-monitor",
+  "name": { "en": "CPU & RAM", "vi": "CPU & RAM", "zh": "CPU 和内存", "ja": "CPU とメモリ" },
+  "version": "1.0.0",
+  "author": "Mie",
+  "description": {
+    "en": "CPU and memory use with a small history graph. Mie gets worried when the CPU stays busy.",
+    "vi": "Mức dùng CPU và RAM kèm biểu đồ nhỏ. Mie lo lắng khi CPU bận lâu.",
+    "zh": "CPU 和内存使用率及小型历史图。CPU 长时间繁忙时 Mie 会担心。",
+    "ja": "CPU とメモリの使用率と小さな履歴グラフ。CPU が忙しい状態が続くと Mie が心配します。"
+  },
+  "icon": "icon.svg",
+  "entry": "index.js",
+  "permissions": ["system"],
+  "gadget": { "width": 230, "height": 140, "dragHandle": "[data-drag]" },
+  "settings": [
+    {
+      "key": "every",
+      "type": "select",
+      "label": { "en": "Update every", "vi": "Cập nhật mỗi", "zh": "更新间隔", "ja": "更新間隔" },
+      "default": "2",
+      "options": [
+        { "value": "1", "label": { "en": "1 second", "vi": "1 giây", "zh": "1 秒", "ja": "1 秒" } },
+        { "value": "2", "label": { "en": "2 seconds", "vi": "2 giây", "zh": "2 秒", "ja": "2 秒" } },
+        { "value": "5", "label": { "en": "5 seconds", "vi": "5 giây", "zh": "5 秒", "ja": "5 秒" } }
+      ]
+    },
+    { "key": "warn", "type": "boolean", "label": { "en": "Mie warns when the CPU stays above 90%", "vi": "Mie nhắc khi CPU trên 90% lâu", "zh": "CPU 持续高于 90% 时 Mie 提醒", "ja": "CPU が 90% 超えを続けたら Mie が知らせる" }, "default": true }
+  ]
+}

@@ -37,6 +37,8 @@ let currentSkin = "mie";
 let currentTheme = "";
 let previews: { id: string; view: CatView; tile: HTMLElement }[] = [];
 let loading: Promise<void> | null = null;
+/** Gadget copies on the desktop. */
+let copies: { id: string; n: number }[] = [];
 
 const name = (a: { name: unknown; id?: string }) => localized(a.name, getLang()) || a.id || "";
 const fail = (e: unknown) => toast(at("error", { e: String((e as Error)?.message ?? e) }));
@@ -156,14 +158,18 @@ function settingInput(def: SettingDef, value: Json): { el: HTMLElement; read: ()
   return { el: h("div.form-field", {}, h("label", { for: id }, label), input), read };
 }
 
-async function settingsDialog(a: AddonInfo) {
-  const values = await addonsApi.settingsGet(a.id);
+/** Settings form from the manifest. `copy`: one gadget copy (gadgets have settings per copy). */
+async function settingsDialog(a: AddonInfo, copy?: number) {
+  const get = () => (copy === undefined ? addonsApi.settingsGet(a.id) : addonsApi.gadgetSettingsGet(a.id, copy));
+  const set = (v: Record<string, Json>) => (copy === undefined ? addonsApi.settingsSet(a.id, v) : addonsApi.gadgetSettingsSet(a.id, copy, v));
+  const values = await get();
   const fields = a.settings.map((d) => ({ def: d, ...settingInput(d, values[d.key] ?? d.default) }));
-  openDialog(at("settingsTitle", { n: name(a) }), [h("div.form-grid.one", {}, ...fields.map((f) => f.el))], [
+  const title = copy === undefined ? at("settingsTitle", { n: name(a) }) : at("copySettingsTitle", { n: name(a), k: copy });
+  openDialog(title, [h("div.form-grid.one", {}, ...fields.map((f) => f.el))], [
     {
       label: at("dlgReset"),
       run: async () => {
-        await addonsApi.settingsSet(a.id, {});
+        await set({});
         toast(at("settingsSaved"));
       },
     },
@@ -172,7 +178,7 @@ async function settingsDialog(a: AddonInfo) {
       label: at("dlgSave"),
       primary: true,
       run: async () => {
-        await addonsApi.settingsSet(a.id, Object.fromEntries(fields.map((f) => [f.def.key, f.read()])));
+        await set(Object.fromEntries(fields.map((f) => [f.def.key, f.read()])));
         toast(at("settingsSaved"));
       },
     },
@@ -214,7 +220,6 @@ export function showInstall(p: InstallPreview) {
     h("div.item-sub", {}, `${at("installType")}: ${typeLabel(m.type)} · ${at("installFiles", { f: p.files, s: fmtBytes(p.unpacked) })}`),
   ];
   if (p.existingVersion !== null) info.push(h("p.form-note", {}, p.existingVersion ? at("installUpdate", { v: p.existingVersion }) : at("installSame")));
-  if (m.type === "app" || m.type === "gadget") info.push(h("p.form-note", {}, at("installLater")));
   if (p.permissions.length) {
     info.push(h("div.group", {}, at("permTitle", { n: name({ name: m.name, id: p.id }) })), h("ul.perm-list", {}, ...permissionBundles(p.permissions).map((x) => h("li", {}, x))));
   }
@@ -248,8 +253,8 @@ export function installFromPath(path: string) {
 }
 
 function createDialog() {
-  const type = h("select.field", { id: "new-type" }, h("option", { value: "skin" }, at("typeSkin")), h("option", { value: "theme" }, at("typeTheme")), h("option", { value: "app" }, at("typeApp")));
-  type.value = tab === "theme" || tab === "app" ? tab : "skin";
+  const type = h("select.field", { id: "new-type" }, h("option", { value: "skin" }, at("typeSkin")), h("option", { value: "theme" }, at("typeTheme")), h("option", { value: "app" }, at("typeApp")), h("option", { value: "gadget" }, at("typeGadget")));
+  type.value = tab;
   const nameIn = h("input.field", { id: "new-name", placeholder: at("createNamePh"), maxlength: 60 });
   openDialog(
     at("createTitle"),
@@ -260,7 +265,7 @@ function createDialog() {
         label: at("dlgCreate"),
         primary: true,
         run: async () => {
-          const kind = type.value as "skin" | "theme" | "app";
+          const kind = type.value as "skin" | "theme" | "app" | "gadget";
           const id = await addonsApi.create(kind, nameIn.value);
           toast(at("created", { n: nameIn.value || at("createNamePh") }));
           tab = kind;
@@ -296,6 +301,10 @@ async function use(a: AddonInfo) {
   if (a.type === "skin") await useSkin(a.id, name(a));
   else if (a.type === "theme") await useTheme(a.id);
   else if (a.type === "app") await addonsApi.openApp(a.id);
+  else {
+    await addonsApi.gadgetAdd(a.id);
+    toast(at("gadgetAdded", { n: name(a) }));
+  }
 }
 
 function moreMenu(a: AddonInfo): HTMLElement {
@@ -368,7 +377,7 @@ function manageRow(a: AddonInfo): HTMLElement {
         .catch(fail);
     }),
   );
-  if (a.settings.length && !a.error) row.append(h("button.btn", { type: "button", onclick: () => settingsDialog(a).catch(fail) }, at("settings")));
+  if (a.settings.length && !a.error && a.type !== "gadget") row.append(h("button.btn", { type: "button", onclick: () => settingsDialog(a).catch(fail) }, at("settings")));
   if (a.permissions.some((p) => p !== "storage" && p !== "notify")) row.append(h("button.btn", { type: "button", onclick: () => permissionsDialog(a) }, at("permissions")));
   row.append(moreMenu(a));
   return row;
@@ -534,12 +543,46 @@ function renderApps() {
   bodyEl.append(h("p.about.pad", {}, at("appsHowTo")));
 }
 
-function renderLater(t: "gadget") {
-  const label = at(t === "gadget" ? "tabGadget" : "tabApp");
-  bodyEl.append(h("p.form-note.pad", {}, at("later", { t: label })));
-  const mine = addons.filter((x) => x.type === t);
-  if (!mine.length) bodyEl.append(h("p.item-sub.pad", {}, at("emptyTab", { t: label })));
-  else bodyEl.append(h("div.addon-list", {}, ...mine.map((a) => card(a))));
+/** Copies of a gadget on the desktop: "#1 ⚙ ✕" chips. */
+function copiesRow(a: AddonInfo): HTMLElement | "" {
+  const mine = copies.filter((c) => c.id === a.id);
+  if (!mine.length) return "";
+  return h(
+    "div.gadget-copies",
+    {},
+    h("span.item-sub", {}, at("onDesktop")),
+    ...mine.map((c) => {
+      const chip = h("span.copy-chip", {}, at("copyN", { n: c.n }));
+      if (a.settings.length && a.enabled && !a.error) {
+        const label = at("copySettings", { n: c.n });
+        chip.append(h("button.copy-btn", { type: "button", title: label, "aria-label": label, onclick: () => settingsDialog(a, c.n).catch(fail) }, "⚙"));
+      }
+      const label = at("copyRemove", { n: c.n });
+      chip.append(h("button.copy-btn", { type: "button", title: label, "aria-label": label, onclick: () => addonsApi.gadgetRemove(a.id, c.n).catch(fail) }, "✕"));
+      return chip;
+    }),
+  );
+}
+
+function renderGadgets() {
+  const mine = addons.filter((x) => x.type === "gadget");
+  if (!mine.length) bodyEl.append(h("p.item-sub.pad", {}, at("emptyTab", { t: at("tabGadget") })));
+  else
+    bodyEl.append(
+      h(
+        "div.addon-list",
+        {},
+        ...mine.map((a) => {
+          const btn = h("button.btn.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("addToDesktop"));
+          btn.disabled = !a.enabled || !!a.error;
+          const c = card(a, btn);
+          const row = copiesRow(a);
+          if (row) c.insertBefore(row, c.querySelector(".addon-manage"));
+          return c;
+        }),
+      ),
+    );
+  bodyEl.append(h("p.about.pad", {}, at("gadgetsHowTo")));
 }
 
 // ---------- Page ----------
@@ -578,22 +621,35 @@ export function render() {
   if (tab === "skin") renderSkins();
   else if (tab === "theme") renderThemes();
   else if (tab === "app") renderApps();
-  else renderLater(tab);
+  else renderGadgets();
 }
 
+let loadAgain = false;
+
 async function load(): Promise<void> {
-  if (loading) return loading;
+  // Asked again while loading (e.g. a gadget was added mid-way): load once more afterwards.
+  if (loading) {
+    loadAgain = true;
+    return loading;
+  }
   loading = (async () => {
     try {
-      const [list, s] = await Promise.all([addonsApi.list(), settingsApi.get()]);
+      const [list, s, g] = await Promise.all([addonsApi.list(), settingsApi.get(), addonsApi.gadgetList()]);
       addons = list;
+      copies = g;
       currentSkin = s.catSkin || "mie";
       currentTheme = s.theme || "";
     } catch (e) {
       fail(e);
     }
     render();
-  })().finally(() => (loading = null));
+  })().finally(() => {
+    loading = null;
+    if (loadAgain) {
+      loadAgain = false;
+      void load();
+    }
+  });
   return loading;
 }
 
@@ -630,6 +686,23 @@ export function init(el: HTMLElement) {
   void addonsApi.onChanged((e) => {
     // Dev mode: only the list needs refreshing; previews reload because the page re-renders.
     if (!e.dev || e.ids.length === 0 || e.ids.some((id) => addons.some((a) => a.id === id))) void load();
+  });
+  void addonsApi.onGadgetsChanged(() => void load());
+  // Right click on a gadget → Settings…
+  void addonsApi.onGadgetSettingsOpen(async (e) => {
+    await load();
+    const a = addons.find((x) => x.id === e.id);
+    if (!a) return;
+    selectTab("gadget");
+    await settingsDialog(a, e.n).catch(fail);
+  });
+  // The tray wants to open an add-on that still needs permissions: ask, then open it.
+  void addonsApi.onUseRequest(async (e) => {
+    await load();
+    const a = addons.find((x) => x.id === e.id);
+    if (!a) return;
+    selectTab(a.type);
+    await use(a).catch(fail);
   });
   // Previews follow the mouse too.
   section.addEventListener("mousemove", (e) => previews.forEach((p) => p.view.lookAt(e.clientX, e.clientY)));

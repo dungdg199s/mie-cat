@@ -1,0 +1,52 @@
+{
+  "manifestVersion": 2,
+  "type": "gadget",
+  "id": "clock",
+  "name": { "en": "Clock", "vi": "Đồng hồ", "zh": "时钟", "ja": "時計" },
+  "version": "1.0.0",
+  "author": "Mie",
+  "description": {
+    "en": "A desktop clock. Add one per time zone and pick the city in its settings.",
+    "vi": "Đồng hồ trên desktop. Thêm nhiều bản cho nhiều múi giờ, chọn thành phố trong cài đặt.",
+    "zh": "桌面时钟。每个时区添加一个，在设置中选择城市。",
+    "ja": "デスクトップ時計。タイムゾーンごとに追加し、設定で都市を選びます。"
+  },
+  "icon": "icon.svg",
+  "entry": "index.js",
+  "permissions": [],
+  "gadget": { "width": 230, "height": 112, "dragHandle": "[data-drag]" },
+  "settings": [
+    {
+      "key": "zone",
+      "type": "select",
+      "label": { "en": "Time zone", "vi": "Múi giờ", "zh": "时区", "ja": "タイムゾーン" },
+      "default": "local",
+      "options": [
+        { "value": "local", "label": { "en": "This computer", "vi": "Theo máy này", "zh": "本机", "ja": "このパソコン" } },
+        { "value": "Asia/Ho_Chi_Minh", "label": { "en": "Hanoi / Ho Chi Minh City", "vi": "Hà Nội / TP.HCM", "zh": "河内 / 胡志明市", "ja": "ハノイ / ホーチミン" } },
+        { "value": "Asia/Bangkok", "label": { "en": "Bangkok", "vi": "Bangkok", "zh": "曼谷", "ja": "バンコク" } },
+        { "value": "Asia/Singapore", "label": { "en": "Singapore", "vi": "Singapore", "zh": "新加坡", "ja": "シンガポール" } },
+        { "value": "Asia/Shanghai", "label": { "en": "Beijing / Shanghai", "vi": "Bắc Kinh / Thượng Hải", "zh": "北京 / 上海", "ja": "北京 / 上海" } },
+        { "value": "Asia/Seoul", "label": { "en": "Seoul", "vi": "Seoul", "zh": "首尔", "ja": "ソウル" } },
+        { "value": "Asia/Tokyo", "label": { "en": "Tokyo", "vi": "Tokyo", "zh": "东京", "ja": "東京" } },
+        { "value": "Asia/Kolkata", "label": { "en": "New Delhi", "vi": "New Delhi", "zh": "新德里", "ja": "ニューデリー" } },
+        { "value": "Asia/Dubai", "label": { "en": "Dubai", "vi": "Dubai", "zh": "迪拜", "ja": "ドバイ" } },
+        { "value": "Europe/Moscow", "label": { "en": "Moscow", "vi": "Moskva", "zh": "莫斯科", "ja": "モスクワ" } },
+        { "value": "Europe/Berlin", "label": { "en": "Berlin", "vi": "Berlin", "zh": "柏林", "ja": "ベルリン" } },
+        { "value": "Europe/Paris", "label": { "en": "Paris", "vi": "Paris", "zh": "巴黎", "ja": "パリ" } },
+        { "value": "Europe/London", "label": { "en": "London", "vi": "London", "zh": "伦敦", "ja": "ロンドン" } },
+        { "value": "UTC", "label": "UTC" },
+        { "value": "America/Sao_Paulo", "label": { "en": "São Paulo", "vi": "São Paulo", "zh": "圣保罗", "ja": "サンパウロ" } },
+        { "value": "America/New_York", "label": { "en": "New York", "vi": "New York", "zh": "纽约", "ja": "ニューヨーク" } },
+        { "value": "America/Chicago", "label": { "en": "Chicago", "vi": "Chicago", "zh": "芝加哥", "ja": "シカゴ" } },
+        { "value": "America/Denver", "label": { "en": "Denver", "vi": "Denver", "zh": "丹佛", "ja": "デンバー" } },
+        { "value": "America/Los_Angeles", "label": { "en": "Los Angeles", "vi": "Los Angeles", "zh": "洛杉矶", "ja": "ロサンゼルス" } },
+        { "value": "Australia/Sydney", "label": { "en": "Sydney", "vi": "Sydney", "zh": "悉尼", "ja": "シドニー" } },
+        { "value": "Pacific/Auckland", "label": { "en": "Auckland", "vi": "Auckland", "zh": "奥克兰", "ja": "オークランド" } }
+      ]
+    },
+    { "key": "caption", "type": "string", "label": { "en": "Caption (empty = city)", "vi": "Nhãn (để trống = tên thành phố)", "zh": "标题（留空 = 城市名）", "ja": "ラベル（空欄 = 都市名）" }, "default": "" },
+    { "key": "h24", "type": "boolean", "label": { "en": "24-hour clock", "vi": "Đồng hồ 24 giờ", "zh": "24 小时制", "ja": "24 時間表示" }, "default": true },
+    { "key": "seconds", "type": "boolean", "label": { "en": "Show seconds", "vi": "Hiện giây", "zh": "显示秒", "ja": "秒を表示" }, "default": false }
+  ]
+}

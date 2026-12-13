@@ -37,16 +37,32 @@ export async function answer(id: string, rpc: Rpc): Promise<unknown> {
     case "cat.mood":
     case "cat.action":
       return addonsApi.cat(id, rpc.method.slice(4) as "say" | "mood" | "action", p);
+    case "system":
+      return addonsApi.system(id, Array.isArray(p.fields) ? p.fields.map(String).slice(0, 8) : []);
+    case "battery":
+      return addonsApi.battery(id);
+    case "fetch": {
+      const headers = p.headers && typeof p.headers === "object" ? (p.headers as Record<string, string>) : undefined;
+      return addonsApi.fetch(id, String(p.url ?? ""), typeof p.method === "string" ? p.method : undefined, headers, typeof p.body === "string" ? p.body : undefined);
+    }
+    case "mie.tasks":
+    case "mie.events":
+      return addonsApi.mie(id, rpc.method.slice(4) as "tasks" | "events");
     default:
       throw new Error(`Unknown call: ${rpc.method}`);
   }
 }
 
-/** Run an RPC message and post the result back. */
-export function serveRpc(id: string, m: Record<string, unknown>, post: (msg: Record<string, unknown>) => void) {
+/** Run an RPC message and post the result back. `extra` answers host-specific calls first (or returns undefined). */
+export function serveRpc(
+  id: string,
+  m: Record<string, unknown>,
+  post: (msg: Record<string, unknown>) => void,
+  extra?: (rpc: Rpc) => Promise<unknown> | undefined,
+) {
   const rpc = m as unknown as Rpc;
   if (typeof rpc.id !== "number" || typeof rpc.method !== "string") return;
-  answer(id, rpc).then(
+  (extra?.(rpc) ?? answer(id, rpc)).then(
     (result) => post({ type: "rpc-result", id: rpc.id, ok: true, result: result ?? null }),
     (err) => post({ type: "rpc-result", id: rpc.id, ok: false, error: String(err?.message ?? err) }),
   );
@@ -62,7 +78,12 @@ export async function initMessage(id: string, lang: string, width: number, heigh
  * Forward changes made elsewhere (another window, the Add-ons page, a new theme) to the add-on.
  * `onTheme` also gets the new theme (for the host's own colors). Returns a function that stops it.
  */
-export function forwardChanges(id: string, post: (msg: Record<string, unknown>) => void, onTheme?: (t: Theme) => void): () => void {
+export function forwardChanges(
+  id: string,
+  post: (msg: Record<string, unknown>) => void,
+  onTheme?: (t: Theme) => void,
+  opts: { settings?: boolean } = {},
+): () => void {
   let stopped = false;
   let lastThemeId: string | null = null;
   const sendTheme = () =>
@@ -73,7 +94,8 @@ export function forwardChanges(id: string, post: (msg: Record<string, unknown>) 
     });
   const unlisten: Promise<() => void>[] = [
     addonsApi.onStorage((e) => e.id === id && post({ type: "storage", key: e.key, value: e.value })),
-    addonsApi.onSettings((e) => e.id === id && post({ type: "settings", values: e.values })),
+    // Gadgets have settings per copy (sent by their host), not per add-on.
+    addonsApi.onSettings((e) => opts.settings !== false && e.id === id && post({ type: "settings", values: e.values })),
     // A theme add-on was edited (dev mode) or turned on / off.
     addonsApi.onChanged(() => void sendTheme()),
   ];

@@ -12,9 +12,11 @@
 //! chuyển sang v2 (`addon_migrate`), có sao lưu và hoàn tác.
 
 pub mod data;
+pub mod gadget;
 pub mod install;
 pub mod manifest;
 pub mod protocol;
+pub mod sysapi;
 pub mod theme;
 pub mod watch;
 pub mod window;
@@ -38,7 +40,7 @@ const SKINS_README: &str = include_str!("../../../docs/addons.md");
 const SDK_DTS: &str = include_str!("../../addon-sdk/mie-sdk.d.ts");
 
 /// File mẫu ghi vào thư mục addons (đường dẫn tương đối, nội dung).
-const EXAMPLES: [(&str, &[u8]); 18] = [
+const EXAMPLES: [(&str, &[u8]); 24] = [
     ("README.md", SKINS_README.as_bytes()),
     ("mie-sdk.d.ts", SDK_DTS.as_bytes()),
     (
@@ -105,6 +107,30 @@ const EXAMPLES: [(&str, &[u8]); 18] = [
         "theme-night/theme.css",
         include_bytes!("../../addon-sdk/examples/theme-night/theme.css"),
     ),
+    (
+        "clock/manifest.json",
+        include_bytes!("../../addon-sdk/examples/clock/manifest.json"),
+    ),
+    (
+        "clock/icon.svg",
+        include_bytes!("../../addon-sdk/examples/clock/icon.svg"),
+    ),
+    (
+        "clock/index.js",
+        include_bytes!("../../addon-sdk/examples/clock/index.js"),
+    ),
+    (
+        "system-monitor/manifest.json",
+        include_bytes!("../../addon-sdk/examples/system-monitor/manifest.json"),
+    ),
+    (
+        "system-monitor/icon.svg",
+        include_bytes!("../../addon-sdk/examples/system-monitor/icon.svg"),
+    ),
+    (
+        "system-monitor/index.js",
+        include_bytes!("../../addon-sdk/examples/system-monitor/index.js"),
+    ),
 ];
 const EXAMPLES_EXTRA: [(&str, &[u8]); 1] = [(
     "mochi/sounds/whoosh.wav",
@@ -112,7 +138,7 @@ const EXAMPLES_EXTRA: [(&str, &[u8]); 1] = [(
 )];
 
 /// Mẫu cho nút "Tạo addon mới": (type, [(file, nội dung)]); `__ID__` / `__NAME__` được thay.
-const TEMPLATES: [(&str, &[(&str, &str)]); 3] = [
+const TEMPLATES: [(&str, &[(&str, &str)]); 4] = [
     (
         "skin",
         &[
@@ -144,6 +170,19 @@ const TEMPLATES: [(&str, &[(&str, &str)]); 3] = [
             (
                 "app.css",
                 include_str!("../../addon-sdk/templates/app/app.css"),
+            ),
+        ],
+    ),
+    (
+        "gadget",
+        &[
+            (
+                "manifest.json",
+                include_str!("../../addon-sdk/templates/gadget/manifest.json"),
+            ),
+            (
+                "index.js",
+                include_str!("../../addon-sdk/templates/gadget/index.js"),
             ),
         ],
     ),
@@ -273,9 +312,25 @@ pub fn notify_changed(app: &AppHandle, ids: Vec<String>, dev: bool) {
 
 /// App đang bật, cho menu khay: (id, tên hiển thị), xếp theo tên.
 pub fn enabled_apps(app: &AppHandle) -> Vec<(String, String)> {
+    enabled_of(app, AddonType::App)
+}
+
+/// Gadget đang bật, cho menu khay: (id, tên hiển thị), xếp theo tên.
+pub fn enabled_gadgets(app: &AppHandle) -> Vec<(String, String)> {
+    enabled_of(app, AddonType::Gadget)
+}
+
+/// Addon còn quyền chưa được cấp (mở từ khay thì phải hỏi trong launcher trước).
+pub fn has_missing_grants(app: &AppHandle, id: &str) -> bool {
+    scan(app)
+        .into_iter()
+        .any(|a| a.id == id && !a.missing_grants.is_empty())
+}
+
+fn enabled_of(app: &AppHandle, kind: AddonType) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = scan(app)
         .into_iter()
-        .filter(|a| a.kind == AddonType::App && a.enabled && a.error.is_none())
+        .filter(|a| a.kind == kind && a.enabled && a.error.is_none())
         .map(|a| {
             let name = display_name(&a.name);
             let name = if name.is_empty() { a.id.clone() } else { name };
@@ -587,8 +642,9 @@ pub fn open_addons_dir(app: AppHandle, id: Option<String>) -> Result<(), String>
         .map_err(|e| e.to_string())
 }
 
+// async: bật lại gadget là tạo cửa sổ; làm trong lệnh đồng bộ (luồng chính) thì treo trên Windows.
 #[tauri::command]
-pub fn set_addon_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+pub async fn set_addon_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     if !valid_id(&id) {
         return Err("bad addon id".into());
     }
@@ -599,8 +655,11 @@ pub fn set_addon_enabled(app: AppHandle, id: String, enabled: bool) -> Result<()
             s.disabled.insert(id.clone());
         }
     })?;
-    if !enabled {
+    if enabled {
+        gadget::restore(&app, Some(&id));
+    } else {
         window::close(&app, &id);
+        gadget::close_all(&app, &id, false);
     }
     notify_changed(&app, vec![id], false);
     Ok(())
@@ -638,6 +697,7 @@ pub fn set_addon_permissions(
 pub fn uninstall_addon(app: AppHandle, id: String, keep_data: bool) -> Result<(), String> {
     let dir = addon_path(&app, &id).ok_or("addon not found")?;
     window::close(&app, &id);
+    gadget::close_all(&app, &id, true);
     fs::remove_dir_all(&dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))?;
     // Còn bản trong `cats\` cũ thì xoá luôn để addon không "sống lại".
     if let Some(old) = legacy_dir(&app).map(|d| d.join(&id))

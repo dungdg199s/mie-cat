@@ -33,6 +33,15 @@ pub struct State {
     pub disabled: BTreeSet<String>,
     /// Quyền đã được người dùng đồng ý, theo id.
     pub granted: BTreeMap<String, BTreeSet<String>>,
+    /// Các bản gadget đang mở (khôi phục khi mở lại app), theo thứ tự tạo.
+    pub gadgets: Vec<GadgetRef>,
+}
+
+/// Một bản gadget: addon `id`, số thứ tự `n` (dữ liệu ở `addon-data\<id>\instances\<n>\`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GadgetRef {
+    pub id: String,
+    pub n: u32,
 }
 
 /// Ghi file an toàn: ghi ra file tạm rồi đổi tên.

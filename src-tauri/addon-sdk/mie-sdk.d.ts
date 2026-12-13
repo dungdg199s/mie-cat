@@ -46,6 +46,10 @@ declare module "/__sdk.js" {
     dragEnd: Record<string, never>;
     hover: { over: boolean };
     doubleClick: Record<string, never>;
+    /** Apps / gadgets with "mie:tasks": the to-do list changed. */
+    tasksChanged: Record<string, never>;
+    /** Apps / gadgets with "mie:events": the calendar changed. */
+    eventsChanged: Record<string, never>;
   }
 
   /** Data saved for this addon; kept when the addon is updated. Max 5 MB per addon, 1 MB per value. */
@@ -141,7 +145,60 @@ declare module "/__sdk.js" {
     action(id: string): Promise<void>;
   }
 
+  /** One system reading (bytes; network in bytes per second). Fields you did not ask for are missing. */
+  export interface SystemReading {
+    cpu?: { usage: number; cores: number };
+    ram?: { total: number; used: number };
+    disk?: { name: string; mount: string; total: number; used: number }[];
+    net?: { rx: number; tx: number };
+  }
+  export type SystemField = "cpu" | "ram" | "disk" | "net";
+
+  /** CPU / RAM / disks / network. Needs the "system" permission. */
+  export interface SystemApi {
+    read(fields?: SystemField[]): Promise<SystemReading>;
+    /** `fn` now and every `ms` (at least 1000); paused while hidden. Returns a function that stops it. */
+    subscribe(fields: SystemField[], ms: number, fn: (r: SystemReading) => void): Unsubscribe;
+  }
+
+  export interface Battery {
+    present: boolean;
+    /** 0–100, null if unknown. */
+    level?: number | null;
+    charging?: boolean;
+    plugged?: boolean;
+    secondsLeft?: number | null;
+  }
+
+  export interface FetchResult {
+    status: number;
+    ok: boolean;
+    contentType: string;
+    body: string;
+    text(): string;
+    json<T = unknown>(): T;
+  }
+
+  /** Mie's to-do list and calendar, read only. Needs "mie:tasks" / "mie:events". */
+  export interface MieDataApi {
+    tasks(): Promise<{ id: number; text: string; due: number | null; done: boolean }[]>;
+    events(): Promise<{ id: number; title: string; start: number; end: number | null; allDay: boolean }[]>;
+    onTasks(fn: () => void): Unsubscribe;
+    onEvents(fn: () => void): Unsubscribe;
+  }
+
+  /** APIs that need permissions (apps and gadgets). Without the permission they reject with "PermissionDenied: …". */
+  interface DataApis {
+    readonly system: SystemApi;
+    /** Needs "battery". Null if unknown. */
+    battery(): Promise<Battery | null>;
+    /** https only, only domains in "network:<domain>", no redirects, 1 MB, 30 a minute. */
+    fetch(url: string, opts?: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string }): Promise<FetchResult>;
+    readonly mie: MieDataApi;
+  }
+
   /** An app: its own window with Mie's title bar. Mie's UI kit (ui.css) and theme colors are loaded. */
+  export interface MieApp extends DataApis {}
   export class MieApp extends MieAddon {
     readonly cat: CatApi;
     /** The window was shown / restored. */
@@ -155,8 +212,18 @@ declare module "/__sdk.js" {
     /** Close the window without calling onClose. */
     close(): void;
   }
-  /** A desktop gadget. Available in a later version of Mie. */
-  export class MieGadget extends MieAddon {}
+  /**
+   * A desktop gadget. Each copy has its own window, settings and `instance.storage`. The window is
+   * transparent (draw your own background, e.g. `.mie-gadget-card`). Drag by "dragHandle" (manifest
+   * `gadget.dragHandle`, default `[data-drag]`); right click opens Mie's menu unless you preventDefault().
+   */
+  export interface MieGadget extends DataApis {}
+  export class MieGadget extends MieAddon {
+    readonly cat: CatApi;
+    readonly instance: { readonly n: number; locked: boolean; readonly storage: AddonStorage };
+    /** The position was locked / unlocked from the right-click menu. */
+    onLock(locked: boolean): void;
+  }
 
   export function boot(addon: typeof MieAddon, type?: AddonType): void;
 }
