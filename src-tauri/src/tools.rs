@@ -20,6 +20,7 @@ pub fn definitions() -> Value {
     let mut list = base_definitions();
     if let Value::Array(items) = &mut list {
         items.extend(crate::addon_tools::definitions());
+        items.extend(crate::office::definitions());
     }
     list
 }
@@ -251,6 +252,9 @@ fn open_vscode(path: &str) -> Result<(), String> {
 /// Chạy một công cụ. `by`: "claude", "user" hoặc "schedule".
 pub fn run(app: &AppHandle, name: &str, args: &Value, by: &str) -> Result<Value, String> {
     if let Some(result) = crate::addon_tools::run(app, name, args, by) {
+        return result;
+    }
+    if let Some(result) = crate::office::run(app, name, args, by) {
         return result;
     }
     match name {

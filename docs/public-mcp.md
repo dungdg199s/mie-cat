@@ -21,6 +21,8 @@ Thu hồi client thì token đó bị từ chối ngay từ lần gọi sau. Mie
 | `search_history` | bật | |
 | `list_addons`, `open_addon` | bật | mở app / thêm gadget / đổi skin, theme; addon thiếu quyền thì chỉ mở trang Addon |
 | `close_addon`, `set_addon_enabled`, `get_addon_settings`, `set_addon_settings` | tắt | |
+| `read_office` | tắt | đọc Excel / Word; file ngoài thư mục của Mie thì hiện thẻ duyệt |
+| `write_xlsx`, `write_docx` | tắt | tạo file Excel / Word trong `outputs\` của thư mục làm việc |
 | `list_schedules` | tắt | chỉ đọc |
 | `run_command`, `open_url`, `open_in_vscode` | tắt | **luôn hỏi trước** |
 | `create_schedule`, `toggle_schedule`, `delete_schedule`, `delete_event` | tắt | **luôn hỏi trước** |

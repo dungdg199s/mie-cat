@@ -89,6 +89,41 @@ fn refused() -> Value {
     )
 }
 
+/// Mie được đọc `raw` không (tuyệt đối, hoặc tương đối với thư mục làm việc): trong thư mục app
+/// hay chỗ đã duyệt thì được luôn; chỗ khác thì hiện thẻ duyệt, đồng ý thì nhớ tới hết phiên.
+pub fn may_read(app: &AppHandle, tool: &str, raw: &str) -> bool {
+    let Ok(app_dir) = app.path().app_data_dir() else {
+        return false;
+    };
+    let work = app_dir.join("claude");
+    let app_root = norm(&app_dir, "");
+    let path = norm(&work, if raw.is_empty() { "." } else { raw });
+    if inside(&path, &app_root) || READ_GRANTS.lock().unwrap().iter().any(|g| inside(&path, g)) {
+        return true;
+    }
+    let shown = if raw.is_empty() {
+        path.clone()
+    } else {
+        raw.to_string()
+    };
+    let title = tr!(en: "Mie wants to read files outside its folder", vi: "Mie muốn đọc file ngoài thư mục của Mie", zh: "Mie 想读取其文件夹以外的文件", ja: "Mie がフォルダー外のファイルを読みたがっています");
+    let detail = tr!(en: "Mie can only read here; it cannot change these files.", vi: "Mie chỉ đọc, không sửa được file ở đây.", zh: "Mie 只能读取,不能修改这里的文件。", ja: "読むだけで、ここのファイルは変更できません。");
+    if approval::ask(app, tool, &title, &shown, &detail) {
+        READ_GRANTS.lock().unwrap().push(path);
+        true
+    } else {
+        false
+    }
+}
+
+/// Lời từ chối gửi lại cho Mie khi người dùng không cho.
+pub fn refused_message() -> String {
+    refused()["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// Quyết định cho một lời xin phép của Claude Code.
 pub fn decide(app: &AppHandle, args: &Value) -> Value {
     let tool = args
@@ -100,7 +135,6 @@ pub fn decide(app: &AppHandle, args: &Value) -> Value {
         return deny("Mie cannot find its data folder".into());
     };
     let work = app_dir.join("claude");
-    let app_root = norm(&app_dir, "");
     let str_of = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default();
 
     match tool {
@@ -109,21 +143,7 @@ pub fn decide(app: &AppHandle, args: &Value) -> Value {
                 "Read" => str_of("file_path"),
                 _ => str_of("path"),
             };
-            let path = norm(&work, if raw.is_empty() { "." } else { raw });
-            if inside(&path, &app_root)
-                || READ_GRANTS.lock().unwrap().iter().any(|g| inside(&path, g))
-            {
-                return allow(&input);
-            }
-            let shown = if raw.is_empty() {
-                path.clone()
-            } else {
-                raw.to_string()
-            };
-            let title = tr!(en: "Mie wants to read files outside its folder", vi: "Mie muốn đọc file ngoài thư mục của Mie", zh: "Mie 想读取其文件夹以外的文件", ja: "Mie がフォルダー外のファイルを読みたがっています");
-            let detail = tr!(en: "Mie can only read here; it cannot change these files.", vi: "Mie chỉ đọc, không sửa được file ở đây.", zh: "Mie 只能读取,不能修改这里的文件。", ja: "読むだけで、ここのファイルは変更できません。");
-            if approval::ask(app, tool, &title, &shown, &detail) {
-                READ_GRANTS.lock().unwrap().push(path);
+            if may_read(app, tool, raw) {
                 allow(&input)
             } else {
                 refused()

@@ -6,8 +6,10 @@ mod claude;
 mod events;
 mod history;
 mod i18n;
+mod inbox;
 mod mcp;
 mod memory;
+mod office;
 mod permissions;
 mod public_mcp;
 mod schedule;
@@ -535,6 +537,9 @@ pub fn run() {
             claude::claude_status,
             claude::chat_open_dir,
             claude::chat_compact,
+            inbox::chat_attach_path,
+            inbox::chat_attach_bytes,
+            inbox::chat_open_file,
             memory::memory_list,
             memory::memory_read,
             memory::memory_write,

@@ -27,7 +27,7 @@ import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
 import * as knowledgeView from "./views/knowledge";
-import { addonsApi, parseThemeVars, schemeOf } from "./api";
+import { addonsApi, attachApi, parseThemeVars, schemeOf, type Attachment } from "./api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -525,7 +525,7 @@ type ToolBlock = {
 type ApprovalBlock = { type: "approval"; req: ApprovalRequest; status: "pending" | "allowed" | "denied" };
 type Block = { type: "text"; text: string } | ToolBlock | ApprovalBlock;
 type Msg =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; files?: Attachment[] }
   | { role: "mie"; blocks: Block[] }
   | { role: "notice"; text: string }
   | { role: "skill"; name: string; dir: string; created: boolean }
@@ -598,6 +598,17 @@ function isKnowledgeWrite(b: ToolBlock): boolean {
   return shortPath(p).toLowerCase().startsWith("knowledge\\");
 }
 
+/** Đường dẫn file kết quả của một tool (nằm trong outputs\), nếu có. */
+function outputFile(b: ToolBlock): string | null {
+  const name = shortTool(b.name);
+  if ((name === "write_xlsx" || name === "write_docx") && typeof b.result?.path === "string") return b.result.path;
+  if (name === "Write" && typeof b.input.file_path === "string") {
+    const p = b.input.file_path.replace(/\//g, "\\");
+    if (shortPath(p).toLowerCase().startsWith("outputs\\")) return p;
+  }
+  return null;
+}
+
 function lastMie(): Extract<Msg, { role: "mie" }> {
   const last = messages[messages.length - 1];
   if (last && last.role === "mie") return last;
@@ -643,6 +654,15 @@ function toolCard(b: ToolBlock): HTMLElement {
     else if (name === "open_in_vscode" && typeof b.input.path === "string") action = { label: t("reopen"), run: () => doTool("open_in_vscode", { path: b.input.path }) };
   }
   if (action) card.append(h("button.link", { type: "button", onclick: action.run }, action.label));
+  // File kết quả (Excel, Word, file Mie ghi vào outputs\): mở file / mở thư mục.
+  const out = b.status === "ok" ? outputFile(b) : null;
+  if (out) {
+    const open = (reveal: boolean) => () => attachApi.open(out, reveal).catch((e) => toast(String(e)));
+    card.append(
+      h("button.link", { type: "button", onclick: open(false) }, t("openFile")),
+      h("button.link", { type: "button", onclick: open(true) }, t("showInFolder")),
+    );
+  }
   if (name === "run_command" && b.status !== "running" && typeof r.output === "string" && r.output.trim()) {
     return h("div.tool-wrap", {}, card, h("pre.output", {}, r.output));
   }
@@ -688,7 +708,10 @@ function renderChat() {
     );
   }
   for (const m of messages) {
-    if (m.role === "user") messagesEl.append(h("div.msg-user", {}, m.text));
+    if (m.role === "user") {
+      if (m.files?.length) messagesEl.append(h("div.msg-files", {}, ...m.files.map((f) => fileChip(f))));
+      if (m.text) messagesEl.append(h("div.msg-user", {}, m.text));
+    }
     else if (m.role === "notice") messagesEl.append(h("div.notice", {}, m.text));
     else if (m.role === "skill") {
       messagesEl.append(
@@ -737,12 +760,14 @@ function renderChatSub() {
 
 async function send(text: string) {
   text = text.trim();
-  if (!text || busy) return;
-  messages.push({ role: "user", text }, { role: "mie", blocks: [] });
+  if (busy || attaching || (!text && !pending.length)) return;
+  const files = pending.splice(0);
+  renderPending();
+  messages.push({ role: "user", text, files }, { role: "mie", blocks: [] });
   busy = true;
   renderChat();
   try {
-    await chatApi.send(text);
+    await chatApi.send(text, files.map((f) => f.path));
   } catch (e) {
     busy = false;
     messages.push({ role: "error", text: String(e) });
@@ -899,6 +924,78 @@ $<HTMLFormElement>("#composer").addEventListener("submit", (e) => {
   send(text);
 });
 
+// ---------- Đính kèm: 📎, dán, kéo thả ----------
+const pending: Attachment[] = [];
+let attaching = 0;
+const pendingEl = $<HTMLDivElement>("#attach-row");
+const fileInput = $<HTMLInputElement>("#attach-input");
+
+const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Một file đính kèm: ảnh thì hiện ảnh nhỏ, file khác thì icon + tên. `remove`: nút bỏ (lúc chưa gửi). */
+function fileChip(f: Attachment, remove?: () => void): HTMLElement {
+  const chip = f.preview
+    ? h("div.file-chip.img", { title: f.name }, h("img", { src: f.preview, alt: f.name }))
+    : h(
+        "button.file-chip",
+        { type: "button", title: f.path, onclick: () => attachApi.open(f.path).catch((e) => toast(String(e))) },
+        h("span.fi", { html: ICON.file }),
+        h("span.fn", {}, f.name),
+        f.size ? h("span.fs", {}, fmtSize(f.size)) : null,
+      );
+  if (remove) chip.append(h("button.fx", { type: "button", "aria-label": t("removeAttachment", { n: f.name }), html: ICON.x, onclick: remove }));
+  return chip;
+}
+
+function renderPending() {
+  pendingEl.replaceChildren(
+    ...pending.map((f, i) =>
+      fileChip(f, () => {
+        pending.splice(i, 1);
+        renderPending();
+      }),
+    ),
+  );
+  if (attaching) pendingEl.append(h("div.notice", {}, t("attaching", { n: attaching })));
+  pendingEl.hidden = !pending.length && !attaching;
+}
+
+async function attach(jobs: Promise<Attachment>[]) {
+  attaching += jobs.length;
+  renderPending();
+  for (const job of jobs) {
+    try {
+      pending.push(await job);
+    } catch (e) {
+      toast(String(e));
+    }
+    attaching--;
+    renderPending();
+  }
+  msgInput.focus();
+}
+
+$("#attach-btn").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  const files = [...(fileInput.files ?? [])];
+  fileInput.value = "";
+  if (files.length) void attach(files.map((f) => attachApi.file(f)));
+});
+// Dán ảnh / file từ clipboard vào ô chat.
+msgInput.addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (!files.length) return;
+  e.preventDefault();
+  const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+  void attach(
+    files.map((f, i) => {
+      const ext = f.type.split("/")[1]?.replace("jpeg", "jpg") || "bin";
+      const name = f.name && f.name !== "image.png" ? f.name : `pasted-${stamp}${i ? `-${i + 1}` : ""}.${ext}`;
+      return attachApi.file(f, name);
+    }),
+  );
+});
+
 $("#chat-new").addEventListener("click", () => newSession());
 $("#chat-compact").addEventListener("click", () => compact());
 $("#chat-dir").addEventListener("click", () => chatApi.openDir());
@@ -974,6 +1071,7 @@ chatApi.info().then((i) => {
   renderChatSub();
 });
 sendBtn.innerHTML = ICON.send;
+$("#attach-btn").innerHTML = ICON.clip;
 refresh();
 showView("search");
 
@@ -1005,9 +1103,15 @@ void addonsApi.onInstallRequest((e) => {
 // Thả file .zip vào launcher.
 if ("__TAURI_INTERNALS__" in window) {
   void getCurrentWebview().onDragDropEvent((e) => {
+    document.body.classList.toggle("dropping", e.payload.type === "enter" || e.payload.type === "over");
     if (e.payload.type !== "drop") return;
     const zip = e.payload.paths.find((p) => p.toLowerCase().endsWith(".zip"));
-    if (!zip) return;
+    // Trong chat (hoặc không phải gói addon): gửi file cho Mie.
+    if (currentView === "chat" || !zip) {
+      if (currentView !== "chat") showView("chat");
+      void attach(e.payload.paths.map((p) => attachApi.path(p)));
+      return;
+    }
     addonsView.selectTab("skin");
     showView("addons");
     addonsView.installFromPath(zip);

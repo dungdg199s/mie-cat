@@ -33,6 +33,10 @@ sysinfo = { version = "0.38.4", default-features = false, features = ["system", 
 ureq = "3.6.0"
 sha2 = "0.11"
 tiny_http = "0.12"
+calamine = { version = "0.40.0", features = ["dates"] }
+rust_xlsxwriter = "0.105.0"
+quick-xml = "0.42.0"
+base64 = "0.23.1"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

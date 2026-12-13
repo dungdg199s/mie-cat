@@ -96,6 +96,9 @@ pub struct ChatState {
     /// không tự sửa được.
     run_dir: PathBuf,
     mcp_config: PathBuf,
+    /// Nội dung mcp.json của lần chạy này (cổng + token cầu nối). Ghi lại trước mỗi lượt: một bản Mie
+    /// khác mở cùng lúc có thể đã ghi đè file bằng cổng của nó.
+    mcp_json: String,
     session: Mutex<Option<String>>,
     child: Mutex<Option<Child>>,
     stopping: AtomicBool,
@@ -164,10 +167,8 @@ pub fn setup(app_data: &Path, bridge: &Bridge) -> std::io::Result<ChatState> {
             }
         }
     });
-    fs::write(
-        &mcp_config,
-        serde_json::to_string_pretty(&cfg).unwrap_or_default(),
-    )?;
+    let mcp_json = serde_json::to_string_pretty(&cfg).unwrap_or_default();
+    fs::write(&mcp_config, &mcp_json)?;
     let session = fs::read_to_string(dir.join(".mie-session"))
         .ok()
         .map(|s| s.trim().to_string())
@@ -176,6 +177,7 @@ pub fn setup(app_data: &Path, bridge: &Bridge) -> std::io::Result<ChatState> {
         dir,
         run_dir,
         mcp_config,
+        mcp_json,
         session: Mutex::new(session),
         child: Mutex::new(None),
         stopping: AtomicBool::new(false),
@@ -304,6 +306,8 @@ fn run_turn(
     kind: Turn,
 ) -> Result<TurnOutcome, String> {
     let state = app.state::<ChatState>();
+    fs::write(&state.mcp_config, &state.mcp_json)
+        .map_err(|e| format!("Cannot write MCP config: {e}"))?;
     let mut cmd = Command::new("claude");
     cmd.current_dir(&state.dir)
         .args([
@@ -556,9 +560,15 @@ fn run_chat(app: AppHandle, text: String, kind: Turn) {
 }
 
 #[tauri::command]
-pub fn chat_send(app: AppHandle, state: State<ChatState>, text: String) -> Result<(), String> {
+pub fn chat_send(
+    app: AppHandle,
+    state: State<ChatState>,
+    text: String,
+    attachments: Option<Vec<String>>,
+) -> Result<(), String> {
     let text = text.trim().to_string();
-    if text.is_empty() {
+    let files = crate::inbox::attachment_lines(&state.dir, &attachments.unwrap_or_default());
+    if text.is_empty() && files.is_empty() {
         return Err(
             tr!(en: "The message is empty", vi: "Tin nhắn trống", zh: "消息为空", ja: "メッセージが空です"),
         );
@@ -576,6 +586,7 @@ pub fn chat_send(app: AppHandle, state: State<ChatState>, text: String) -> Resul
         Some(text.clone()),
         "user",
     );
+    let text = format!("{files}{text}");
     thread::spawn(move || run_chat(app, text, Turn::Chat));
     Ok(())
 }

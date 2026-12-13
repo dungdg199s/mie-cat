@@ -122,8 +122,12 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
    sửa (Ctrl+S, giữ nháp theo file, báo khi Mie sửa file đang mở), xoá file / cả skill (bấm hai lần). Nút **Gọn phiên**
    chạy `/compact` (đã thử: chạy được ở `-p --resume`, giữ id phiên). **Phiên mới** chạy một lượt ẩn nhờ Mie lưu
    điều cần nhớ của phiên cũ rồi mới cho chat tiếp.
-4. **File + ảnh**: đính kèm / dán / kéo thả vào chat, `inbox\`, `read_office`, `write_xlsx` / `write_docx`, thẻ
-   "Mở file" cho kết quả trong `outputs\`.
+4. ✅ **File + ảnh** (đã làm, `inbox.rs`, `office.rs`): nút 📎, dán từ clipboard, kéo thả vào launcher → chép vào
+   `inbox\<ngày>\` (tối đa 25 MB / file, trùng tên thì thêm " (2)"), tin nhắn có dòng `[Đính kèm: ...]`; ảnh hiện
+   nhỏ trong chat. `read_office` (calamine: xlsx / xlsm / xlsb / xls / ods → CSV có số dòng, phân trang; docx →
+   markdown, tự đọc `document.xml`), đọc ngoài thư mục app thì qua thẻ duyệt như `Read`. `write_xlsx`
+   (rust_xlsxwriter: dòng đầu in đậm + cố định, công thức `=...`, tự giãn cột) và `write_docx` (markdown → docx tự
+   dựng) chỉ ghi vào `outputs\`. Thẻ kết quả (và file Mie `Write` vào `outputs\`) có nút Mở file / Mở thư mục.
 5. **Giọng nói** bằng nhận dạng có sẵn của Windows.
 6. **Mie tự viết addon**.
 

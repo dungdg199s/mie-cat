@@ -345,8 +345,8 @@ function mockReply(text: string) {
 }
 
 export const chatApi = {
-  send: async (text: string): Promise<void> => {
-    if (inTauri) return invoke("chat_send", { text });
+  send: async (text: string, attachments: string[] = []): Promise<void> => {
+    if (inTauri) return invoke("chat_send", { text, attachments });
     mockReply(text);
   },
   stop: async (): Promise<void> => {
@@ -576,4 +576,37 @@ export const memoryApi = {
   onChanged: (fn: () => void): void => {
     if (inTauri) void listen("memory-changed", () => fn());
   },
+};
+
+// ---------- Đính kèm (inbox) ----------
+/** File đã chép vào `inbox\<ngày>\`: `path` tương đối với thư mục làm việc của Mie. */
+export type Attachment = { path: string; name: string; size: number; image: boolean; preview: string | null };
+
+const readPreview = (file: File): Promise<string | null> =>
+  file.type.startsWith("image/") && file.size <= 4 * 1024 * 1024
+    ? new Promise((r) => {
+        const fr = new FileReader();
+        fr.onload = () => r(String(fr.result));
+        fr.onerror = () => r(null);
+        fr.readAsDataURL(file);
+      })
+    : Promise.resolve(null);
+
+export const attachApi = {
+  /** Kéo thả: chép file ở đường dẫn này vào inbox. */
+  path: async (path: string): Promise<Attachment> => {
+    if (inTauri) return invoke("chat_attach_path", { path });
+    const name = path.split(/[\\/]/).pop() ?? path;
+    return { path: `inbox\\mock\\${name}`, name, size: 0, image: false, preview: null };
+  },
+  /** 📎 / dán: gửi nội dung file. */
+  file: async (file: File, name = file.name): Promise<Attachment> => {
+    if (inTauri) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return invoke("chat_attach_bytes", bytes, { headers: { "x-name": encodeURIComponent(name) } });
+    }
+    return { path: `inbox\\mock\\${name}`, name, size: file.size, image: file.type.startsWith("image/"), preview: await readPreview(file) };
+  },
+  /** Mở file trong thư mục làm việc của Mie (`reveal`: hiện trong Explorer). */
+  open: async (path: string, reveal = false): Promise<void> => (inTauri ? invoke("chat_open_file", { path, reveal }) : undefined),
 };
