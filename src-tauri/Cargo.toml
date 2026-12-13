@@ -28,6 +28,7 @@ getrandom = "0.3"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 notify-debouncer-mini = "0.8.0"
 tauri-plugin-clipboard-manager = "2.5.0"
+tauri-plugin-mcp-bridge = "0.13.3"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
