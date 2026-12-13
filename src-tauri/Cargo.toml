@@ -1,6 +1,6 @@
 [package]
 name = "mie-cat"
-version = "0.0.1"
+version = "0.0.2-beta.1"
 description = "Mie - a desktop cat for Windows that reminds you of tasks and chats through your local Claude Code"
 authors = ["Mie Cat contributors"]
 license = "MIT"

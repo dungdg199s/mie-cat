@@ -2488,7 +2488,7 @@ dependencies = [
 
 [[package]]
 name = "mie-cat"
-version = "0.0.1"
+version = "0.0.2-beta.1"
 dependencies = [
  "base64 0.23.1",
  "calamine",

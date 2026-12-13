@@ -1,7 +1,7 @@
 {
   "name": "mie-cat",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2-beta.1",
   "description": "A desktop cat for Windows that reminds you of tasks, runs schedules and chats through your local Claude Code.",
   "license": "MIT",
   "type": "module",
