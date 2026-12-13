@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 2,
+  "type": "app",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "author": "",
+  "description": "My Mie app",
+  "entry": "index.js",
+  "permissions": ["storage"],
+  "window": { "width": 420, "height": 480, "minWidth": 300, "minHeight": 300, "resizable": true }
+}

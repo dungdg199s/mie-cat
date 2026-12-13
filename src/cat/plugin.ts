@@ -1,13 +1,16 @@
-// Host side of plugin skins: runs a skin from %APPDATA%\com.miecat.app\cats\<id>\ in a sandboxed iframe
-// served by the app's miecat:// protocol (see src-tauri/src/catskins.rs and cat-sdk/mie-cat-sdk.js).
+// Host side of add-on skins: runs a skin from %APPDATA%\com.miecat.app\addons\<id>\ in a sandboxed iframe
+// served by the app's miecat:// protocol (see src-tauri/src/addons/ and addon-sdk/mie-sdk.js).
 // The iframe never receives pointer events: dragging / petting stay in the host, which forwards
-// moods, petting and the mouse position as messages.
+// moods, petting and the mouse position as messages. The host also answers the SDK's RPC calls
+// (storage, notify, clipboard) on behalf of the add-on: the add-on id comes from the host, never from
+// the add-on itself.
 import type { CatAction, CatHooks, CatView, Mood } from "./cat";
+import { ADDON_ORIGIN, forwardChanges, initMessage, serveRpc } from "../addon-host";
 import { audioVolume, onAudioVolume } from "../sound";
 
 export interface SkinInfo {
   id: string;
-  name: string;
+  name: unknown;
   author: string;
   version: string;
   description: unknown;
@@ -15,18 +18,18 @@ export interface SkinInfo {
   height: number;
 }
 
-/** Base URL of the miecat:// protocol (Windows/Android use http://<scheme>.localhost). */
-export const SKIN_BASE = /Windows|Android/i.test(navigator.userAgent) ? "http://miecat.localhost" : "miecat://localhost";
+/** Base URL of the miecat:// protocol. */
+export const SKIN_BASE = ADDON_ORIGIN;
 
 const SOUNDS = new Set(["mew", "meow", "done", "reminder", "event"]);
-const READY_TIMEOUT_MS = 5000;
+const READY_TIMEOUT_MS = 8000;
 
 export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: CatHooks = {}): CatView {
   container.style.width = `${info.width}px`;
   container.style.height = `${info.height}px`;
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
-  frame.setAttribute("title", info.name);
+  frame.setAttribute("title", typeof info.name === "string" ? info.name : info.id);
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
   frame.src = `${SKIN_BASE}/__frame/${encodeURIComponent(info.id)}`;
@@ -47,6 +50,7 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
   let hit: { x: number; y: number; w: number; h: number } | null = null;
   let actions: CatAction[] = [];
   let ready = false;
+  let destroyed = false;
   let lastSay = 0;
 
   const post = (msg: Record<string, unknown>) => frame.contentWindow?.postMessage({ mie: 1, ...msg }, "*");
@@ -60,15 +64,12 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
     const m = e.data as Record<string, unknown>;
     switch (m.type) {
       case "hello":
-        post({
-          type: "init",
-          lang: hooks.lang ?? "en",
-          width: info.width,
-          height: info.height,
-          base: `/skins/${encodeURIComponent(info.id)}/`,
+        initMessage(info.id, hooks.lang ?? "en", info.width, info.height).then((init) => {
+          if (destroyed) return;
+          post(init);
+          post({ type: "audio", volume: audioVolume() });
+          post({ type: "mood", mood });
         });
-        post({ type: "audio", volume: audioVolume() });
-        post({ type: "mood", mood });
         break;
       case "ready":
         ready = true;
@@ -96,6 +97,9 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
       case "sound":
         if (typeof m.name === "string" && SOUNDS.has(m.name)) hooks.sound?.(m.name);
         break;
+      case "rpc":
+        serveRpc(info.id, m, post);
+        break;
       case "error":
         hooks.onError?.(String(m.message ?? "error").slice(0, 300), !ready);
         break;
@@ -104,6 +108,8 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
   window.addEventListener("message", onMessage);
   // Skins play their own sound files inside the frame, at the app's volume (0 when sound is off).
   const offVolume = onAudioVolume((volume) => post({ type: "audio", volume }));
+  // Changes made elsewhere (another window, the Add-ons page) reach the add-on.
+  const stopForwarding = forwardChanges(info.id, post);
 
   return {
     setMood(next) {
@@ -139,9 +145,11 @@ export function createPluginCat(container: HTMLElement, info: SkinInfo, hooks: C
       if (actions.some((a) => a.id === id)) post({ type: "action", id });
     },
     destroy() {
+      destroyed = true;
       window.clearTimeout(readyTimer);
       window.removeEventListener("message", onMessage);
       offVolume();
+      stopForwarding();
       frame.remove();
     },
   };

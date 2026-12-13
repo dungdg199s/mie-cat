@@ -7,7 +7,7 @@ CSS), released under the project's MIT license.
 
 ## Ginger and Mochi, the example skins
 
-`src-tauri/cat-sdk/ginger/` and `src-tauri/cat-sdk/mochi/` — original artwork made for this project,
+`src-tauri/addon-sdk/examples/ginger/` and `src-tauri/addon-sdk/examples/mochi/` — original artwork made for this project,
 MIT license. Copy them freely to start your own skin. Mochi's sounds (`mochi/sounds/*.wav`) were
 synthesised for this project and are also MIT.
 

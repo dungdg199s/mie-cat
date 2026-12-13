@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 2,
+  "type": "theme",
+  "id": "theme-forest",
+  "name": { "en": "Forest", "vi": "Rừng", "zh": "森林", "ja": "森" },
+  "version": "1.0.0",
+  "author": "Mie",
+  "description": {
+    "en": "Calm greens for the launcher and app windows.",
+    "vi": "Tông xanh lá dịu cho launcher và cửa sổ app.",
+    "zh": "启动器和应用窗口的柔和绿色。",
+    "ja": "ランチャーとアプリ窓のやさしい緑。"
+  },
+  "entry": "theme.css"
+}

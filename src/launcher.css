@@ -14,6 +14,8 @@
   --ok-soft: #e3f1e7;
   --err: #a8231a;
   --err-soft: #fde4e1;
+  --surface: #fff;
+  --on-accent: #fff;
   --mono: "Cascadia Mono", Consolas, monospace;
 }
 
@@ -81,6 +83,18 @@ svg.cat {
   overflow: hidden;
 }
 
+html.maximized .window {
+  inset: 0;
+  border-radius: 0;
+  border: 0;
+}
+
+.tool-head,
+.chat-head,
+.search-bar {
+  user-select: none;
+}
+
 .main {
   flex: 1;
   min-width: 0;
@@ -119,7 +133,7 @@ svg.cat {
   height: 40px;
   flex: none;
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--fg);
   display: flex;
@@ -318,7 +332,7 @@ kbd {
   border: 1px solid var(--line2);
   border-bottom-width: 2px;
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
   font: inherit;
   font-size: 11.5px;
   color: var(--fg2);
@@ -388,7 +402,7 @@ kbd {
   height: 30px;
   flex: none;
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--fg2);
   display: flex;
@@ -480,7 +494,7 @@ kbd {
   padding: 0 14px;
   border-radius: 10px;
   border: 1px solid var(--line2);
-  background: #fff;
+  background: var(--surface);
   color: var(--fg);
   font-weight: 600;
   white-space: nowrap;
@@ -493,7 +507,7 @@ kbd {
 .btn.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn.primary:hover {
@@ -581,7 +595,7 @@ kbd {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .add-row {
@@ -596,7 +610,7 @@ kbd {
   padding: 0 12px;
   border: 1px solid var(--line2);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font: inherit;
   font-size: 14px;
   color: var(--fg);
@@ -808,7 +822,7 @@ kbd {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
 }
 
 /* Form lên lịch */
@@ -860,8 +874,8 @@ kbd {
 
 .form-note {
   font-size: 12px;
-  color: #8f4214;
-  background: #fdf1e4;
+  color: color-mix(in srgb, var(--accent) 75%, var(--fg));
+  background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg));
   padding: 8px 10px;
   border-radius: 8px;
 }
@@ -886,7 +900,7 @@ kbd {
   margin: 0 6px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .log-row {
@@ -1076,7 +1090,7 @@ kbd {
   height: 32px;
   flex: none;
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -1126,7 +1140,7 @@ kbd {
   padding: 9px 10px 9px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .toolcard .state {
@@ -1202,8 +1216,8 @@ kbd {
   overflow: auto;
   padding: 9px 12px;
   border-radius: 8px;
-  background: var(--fg);
-  color: #f6ebde;
+  background: color-mix(in srgb, var(--fg) 90%, var(--bg));
+  color: var(--bg);
   font-family: var(--mono);
   font-size: 12px;
   white-space: pre-wrap;
@@ -1215,14 +1229,14 @@ kbd {
   flex-direction: column;
   gap: 8px;
   padding: 14px;
-  border: 1px solid #ebc39f;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   border-radius: 14px;
-  background: #fdf1e4;
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--bg));
 }
 
 .approval.resolved {
   border-color: var(--line);
-  background: #fff;
+  background: var(--surface);
 }
 
 .ap-head {
@@ -1231,7 +1245,7 @@ kbd {
   gap: 8px;
   font-size: 12px;
   font-weight: 600;
-  color: #8f4214;
+  color: color-mix(in srgb, var(--accent) 80%, var(--fg));
 }
 
 .ap-head svg {
@@ -1356,7 +1370,7 @@ kbd {
   padding: 6px 6px 6px 14px;
   border: 1px solid var(--line2);
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .composer-box:focus-within {
@@ -1382,7 +1396,7 @@ kbd {
   border: 0;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1417,7 +1431,7 @@ kbd {
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .skin-tile.current {
@@ -1478,4 +1492,442 @@ kbd {
 
 .pad {
   padding: 4px 10px;
+}
+
+/* Add-ons page */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 12px 24px 10px;
+  flex-wrap: wrap;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.tab .count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.skin-tile.off .skin-preview,
+.addon-card.off .addon-card-head {
+  opacity: 0.55;
+}
+
+.addon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  padding: 0 6px 6px;
+}
+
+.addon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.addon-card.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.addon-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.addon-card-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: contain;
+}
+
+.addon-icon.blank {
+  background: var(--side);
+  border: 1px solid var(--line);
+}
+
+.addon-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.addon-notes:empty {
+  display: none;
+}
+
+.addon-notes .form-error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  background: var(--side);
+  color: var(--muted);
+}
+
+.badge.warn {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.upgrade {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--side);
+}
+
+.upgrade .btn {
+  align-self: flex-start;
+}
+
+.btn.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.btn.link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  padding-left: 0;
+}
+
+.btn.danger {
+  color: var(--err);
+}
+
+.btn.primary.danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+
+.addon-manage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.gadget-copies {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.copy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.copy-btn {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.copy-btn:hover,
+.copy-btn:focus-visible {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.more-menu {
+  position: relative;
+}
+
+.more-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+
+.more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-menu .menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--hover);
+}
+
+.menu-item.danger {
+  color: var(--err);
+}
+
+.addon-dialog {
+  width: min(460px, calc(100vw - 48px));
+  padding: 20px;
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+}
+
+.addon-dialog::backdrop {
+  background: rgba(43, 38, 34, 0.28);
+}
+
+.addon-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+.dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow: auto;
+}
+
+.dlg-body p {
+  margin: 0;
+}
+
+.addon-dialog .form-actions {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+.perm-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.form-grid.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.install-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---------- Cài đặt → MCP công khai ---------- */
+.addon-dialog.wide {
+  width: min(640px, calc(100vw - 48px));
+}
+
+.form-label {
+  font-weight: 600;
+}
+
+.pill.err {
+  color: var(--err);
+  background: var(--err-soft);
+}
+
+.mcp-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 4px 12px;
+  padding: 4px 0 10px;
+}
+
+.mcp-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.mcp-tool code,
+.mcp-log code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.mcp-risky {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mcp-clients {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+.mcp-client {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-client .set-text {
+  flex: 1;
+}
+
+.mcp-snippet {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mcp-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--side);
+  font-weight: 600;
+}
+
+.mcp-code {
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.mcp-log {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.mcp-log-row {
+  display: grid;
+  grid-template-columns: 150px 120px 140px 1fr;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.mcp-log-row:last-child {
+  border-bottom: 0;
+}
+
+.mcp-log-time {
+  color: var(--muted);
+}
+
+.mcp-log-ok {
+  color: var(--ok);
+}
+
+.mcp-log-err {
+  color: var(--err);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

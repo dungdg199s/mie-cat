@@ -124,3 +124,45 @@ export function switchEl(on: boolean, label: string, onToggle: (on: boolean) => 
 let toastFn: (text: string) => void = () => {};
 export const setToast = (fn: (text: string) => void) => (toastFn = fn);
 export const toast = (text: string) => toastFn(text);
+
+// ---------- Hộp thoại (dùng chung cho trang Addon và Cài đặt) ----------
+
+export interface DialogButton {
+  label: string;
+  primary?: boolean;
+  danger?: boolean;
+  /** Return false to keep the dialog open. */
+  run?: () => unknown | Promise<unknown>;
+}
+
+export function openDialogIn(
+  parent: HTMLElement,
+  title: string,
+  body: (Node | string)[],
+  buttons: DialogButton[],
+  onError: (e: unknown) => void,
+): HTMLDialogElement {
+  const dlg = h("dialog.addon-dialog", { "aria-label": title });
+  const actions = h("div.form-actions");
+  for (const b of buttons) {
+    const btn = h(`button.btn${b.primary ? ".primary" : ""}${b.danger ? ".danger" : ""}`, { type: "button" }, b.label);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const keep = (await b.run?.()) === false;
+        if (!keep) dlg.close();
+      } catch (e) {
+        onError(e);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    actions.append(btn);
+  }
+  dlg.append(h("h2", {}, title), h("div.dlg-body", {}, ...body), actions);
+  dlg.addEventListener("close", () => dlg.remove());
+  parent.append(dlg);
+  dlg.showModal();
+  (dlg.querySelector<HTMLElement>("input, select, button.primary") ?? (actions.lastElementChild as HTMLElement))?.focus();
+  return dlg;
+}

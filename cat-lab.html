@@ -79,8 +79,37 @@
     <script type="module">
       import { createDrawnCat } from "/src/cat/cat.ts";
 
-      // ?skin=<id> previews a skin from src-tauri/cat-sdk/<id>/ (e.g. ?skin=mochi) instead of Mie.
+      import { __dev } from "/__sdk.js";
+
+      // ?skin=<id> previews an example skin from src-tauri/addon-sdk/examples/<id>/ (e.g. ?skin=mochi),
+      // ?skin=template the starter template, or ?skin=/some/folder any skin folder served by Vite.
       const skinId = new URLSearchParams(location.search).get("skin");
+      const skinBase = (id) =>
+        id.startsWith("/") || id.startsWith(".")
+          ? id.replace(/\/$/, "")
+          : id === "template"
+            ? "/src-tauri/addon-sdk/templates/skin"
+            : `/src-tauri/addon-sdk/examples/${id}`;
+      // SDK calls (storage, notify, clipboard) are answered here; storage lives in localStorage.
+      const storeKey = `cat-lab:${skinId}`;
+      const store = () => JSON.parse(localStorage.getItem(storeKey) || "{}");
+      window.addEventListener("message", (e) => {
+        const m = e.data;
+        if (m?.mie !== 1 || m.type !== "rpc") return;
+        const p = m.params ?? {};
+        const data = store();
+        let result = null;
+        if (m.method === "storage.get") result = data[p.key] ?? null;
+        else if (m.method === "storage.set") data[p.key] = p.value;
+        else if (m.method === "storage.remove") delete data[p.key];
+        else if (m.method === "storage.keys") result = Object.keys(data);
+        else if (m.method === "storage.clear") for (const k of Object.keys(data)) delete data[k];
+        else if (m.method === "notify") console.info("[notify]", p.text);
+        else if (m.method === "clipboard.write") console.info("[clipboard]", p.text);
+        localStorage.setItem(storeKey, JSON.stringify(data));
+        console.debug("[rpc]", m.method, p, "→", result);
+        __dev.settle({ id: m.id, ok: true, result });
+      });
       const bubble = document.querySelector("#bubble");
       window.addEventListener("message", (e) => {
         const BUILTIN = { mew: "mew.wav", meow: "meow.ogg", done: "done.mp3", reminder: "reminder.wav", event: "event.wav" };
@@ -105,7 +134,7 @@
       };
       let actions = [];
       async function pluginCats(els) {
-        const base = `/src-tauri/cat-sdk/${skinId}`;
+        const base = skinBase(skinId);
         const manifest = await (await fetch(`${base}/manifest.json`)).json();
         const Skin = (await import(`${base}/${manifest.entry}`)).default;
         actions = Object.entries(Skin.actions ?? {}).map(([id, l]) => ({ id, label: l.en ?? l }));
@@ -113,15 +142,19 @@
           const k = el.classList.contains("big") ? 2 : 1;
           el.style.width = `${manifest.width * k}px`;
           el.style.height = `${manifest.height * k}px`;
-          const s = new Skin(el, { lang: "en", width: manifest.width, height: manifest.height, base: `${base}/` });
+          const settings = Object.fromEntries((manifest.settings ?? []).map((d) => [d.key, d.default ?? null]));
+          const s = new Skin(el, {
+            lang: "en", width: manifest.width, height: manifest.height, base: `${base}/`,
+            type: "skin", settings, theme: { id: "", vars: {} },
+          });
           s.volume = k === 2 ? 0.7 : 0; // only the big cat makes sounds
-          s.mount();
+          Promise.resolve(s.mount()).catch((err) => console.error("mount:", err));
           return {
             skin: s,
             setMood: (m) => { clearTimeout(s._flashTimer); s._setMood(m); },
             pet: () => s.onPet(),
             lookAt: (x, y) => s.onLook(x, y),
-            emit: (name, data = {}) => { s.onEvent(name, data); EVENTS[name]?.(s, data); },
+            emit: (name, data = {}) => { s.onEvent(name, data); EVENTS[name]?.(s, data); s._events.emit(name, data); },
             doAction: (id) => s.onAction(id),
           };
         });
@@ -166,6 +199,7 @@
         <option value="">Mie (built-in)</option>
         <option value="mochi">Mochi</option>
         <option value="ginger">Ginger</option>
+        <option value="template">Starter template</option>
       </select>
       <button data-mood="idle" class="on">Idle</button>
       <button data-mood="alert">Alert</button>

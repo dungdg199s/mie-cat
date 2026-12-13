@@ -25,10 +25,13 @@ import * as todoView from "./views/todo";
 import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
-import * as catsView from "./views/cats";
+import * as addonsView from "./views/addons";
+import { addonsApi } from "./api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
-type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats";
-const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, cats: catsView };
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView };
 
 // ---------- Trạng thái ----------
 let tasks: Task[] = [];
@@ -65,16 +68,10 @@ function renderStatus() {
 // ---------- Điều hướng ----------
 function showView(v: View) {
   currentView = v;
-  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "cats"]) {
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
-    const nav = b.dataset.nav;
-    const active = nav === v || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
-    b.classList.toggle("active", active);
-    if (active) b.setAttribute("aria-current", "page");
-    else b.removeAttribute("aria-current");
-  }
+  markRail(v);
   $("#hints-keys").hidden = v !== "search";
   if (v === "search") {
     renderSearch();
@@ -85,6 +82,21 @@ function showView(v: View) {
   } else {
     TOOL_VIEWS[v].render();
     TOOL_VIEWS[v].focus();
+  }
+}
+
+/** Add-ons page tabs that have their own rail button. */
+const RAIL_TABS: Partial<Record<string, string>> = { app: "apps", gadget: "gadgets" };
+
+function markRail(v: View) {
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
+    const nav = b.dataset.nav;
+    // The Apps / Gadgets buttons light up instead of Add-ons while their tab is open.
+    const railTab = v === "addons" ? RAIL_TABS[addonsView.currentTab()] : undefined;
+    const active = (nav === v && !(nav === "addons" && railTab)) || (!!railTab && nav === railTab) || (v === "chat" && nav === "search") || (v === "search" && nav === (mode === "history" ? "history" : "search"));
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
   }
 }
 
@@ -100,12 +112,20 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav
     const nav = b.dataset.nav!;
     if (nav === "search") setMode("all");
     else if (nav === "history") setMode("history");
-    else showView(nav as View);
+    else if (nav === "apps" || nav === "gadgets") {
+      addonsView.selectTab(nav === "apps" ? "app" : "gadget");
+      showView("addons");
+    } else showView(nav as View);
   });
 }
 $("#mode-clear").addEventListener("click", () => setMode("all"));
-// Bấm logo con mèo: mở màn chọn mèo / skin.
-$("#logo-btn").addEventListener("click", () => showView("cats"));
+// Đổi tab trong trang Addon → nút App / Addon trên rail sáng đúng.
+addonsView.onTabChange(() => markRail(currentView));
+// Bấm logo con mèo: mở trang Addon ở tab chọn mèo.
+$("#logo-btn").addEventListener("click", () => {
+  addonsView.selectTab("skin");
+  showView("addons");
+});
 
 // Sidebar mở rộng / thu gọn (nhớ trong máy)
 const rail = $("#rail");
@@ -233,7 +253,14 @@ function historyItem(a: Action): Item {
   const icon =
     { open_url: ICON.web, open_in_vscode: ICON.code, chat: ICON.chat, run_command: ICON.terminal, schedule: ICON.schedule, create_event: ICON.event }[a.tool] ??
     ICON.history;
-  const by = a.by === "claude" ? t("byClaude") : a.by === "schedule" ? t("bySchedule") : t("byUser");
+  const by =
+    a.by === "claude"
+      ? t("byClaude")
+      : a.by === "schedule"
+        ? t("bySchedule")
+        : a.by?.startsWith("external:")
+          ? t("byExternal", { n: a.by.slice(9) })
+          : t("byUser");
   return {
     icon,
     title: a.title,
@@ -626,7 +653,7 @@ function approvalCard(b: ApprovalBlock): HTMLElement {
   const card = h(
     `div.approval${b.status !== "pending" ? ".resolved" : ""}`,
     {},
-    h("div.ap-head", { html: `${ICON.terminal}<span>${esc(t("needApproval", { tool: req.tool }))}</span>` }),
+    h("div.ap-head", { html: `${ICON.terminal}<span>${esc(req.client ? t("needApprovalFrom", { tool: req.tool, c: req.client }) : t("needApproval", { tool: req.tool }))}</span>` }),
     h("div.ap-title", {}, req.title),
     req.detail ? h("div.ap-detail", {}, req.detail) : null,
     h("pre.ap-code", {}, req.command),
@@ -854,6 +881,9 @@ windowApi.onLauncherShown((view: LauncherView) => {
     qInput.select();
   } else if (view === "previous") {
     showView(currentView);
+  } else if (view === "cats") {
+    addonsView.selectTab("skin");
+    showView("addons");
   } else {
     showView(view);
   }
@@ -882,3 +912,57 @@ chatApi.info().then((i) => {
 sendBtn.innerHTML = ICON.send;
 refresh();
 showView("search");
+
+// ---------- Addon: theme, cài từ zip ----------
+const themeStyle = h("style", { id: "theme-vars" });
+document.head.append(themeStyle);
+let themeId: string | null = null;
+const applyTheme = () =>
+  addonsApi
+    .themeCss()
+    .then((css) => (themeStyle.textContent = css))
+    .catch(() => {});
+applyTheme();
+settingsApi.onChanged((s) => {
+  if (s.theme !== themeId) {
+    themeId = s.theme;
+    applyTheme();
+  }
+});
+void addonsApi.onChanged(() => applyTheme());
+// Thả file .zip lên con mèo → cửa sổ mèo nhờ Rust mở launcher và gửi bản xem trước sang đây.
+void addonsApi.onInstallRequest((e) => {
+  if (e.preview) addonsView.showInstall(e.preview);
+  else if (e.error) addonsView.showInstallError(e.error);
+});
+// Thả file .zip vào launcher.
+if ("__TAURI_INTERNALS__" in window) {
+  void getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type !== "drop") return;
+    const zip = e.payload.paths.find((p) => p.toLowerCase().endsWith(".zip"));
+    if (!zip) return;
+    addonsView.selectTab("skin");
+    showView("addons");
+    addonsView.installFromPath(zip);
+  });
+}
+
+// ---------- Launcher là một cửa sổ: kéo đầu trang để dời, kéo viền để đổi cỡ ----------
+// Viền: Tauri tự lo (cửa sổ không khung nhưng resizable). Đầu trang: chỗ trống trên thanh tiêu đề
+// của từng màn hình, ô tìm kiếm và thanh bên trái. Bấm đúp → phóng to / thu lại.
+const DRAG_AREAS = ".tool-head, .chat-head, .search-bar, .rail";
+const NO_DRAG = "button, input, select, textarea, a, label, kbd, [contenteditable], .mode-chip, .no-drag";
+if ("__TAURI_INTERNALS__" in window) {
+  const win = getCurrentWindow();
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    if (!e.target.closest(DRAG_AREAS) || e.target.closest(NO_DRAG)) return;
+    e.preventDefault();
+    if (e.detail === 2) void win.toggleMaximize();
+    else void win.startDragging();
+  });
+  // Phóng to: bỏ lề trong suốt và bo góc để thẻ phủ kín màn hình.
+  const syncMax = async () => document.documentElement.classList.toggle("maximized", await win.isMaximized());
+  void win.onResized(() => void syncMax());
+  void syncMax();
+}

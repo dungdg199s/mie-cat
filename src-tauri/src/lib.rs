@@ -1,11 +1,12 @@
+mod addons;
 mod approval;
 mod bridge;
-mod catskins;
 mod claude;
 mod events;
 mod history;
 mod i18n;
 mod mcp;
+mod public_mcp;
 mod schedule;
 mod settings;
 mod store;
@@ -16,12 +17,10 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
-};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// `mie-cat.exe --mcp`: chạy MCP server cho Claude CLI thay vì mở app.
@@ -58,7 +57,8 @@ impl Default for CatState {
 
 /// Kích thước gốc của cửa sổ mèo (logical px, khớp `tauri.conf.json`).
 const CAT_BASE_W: f64 = 220.0;
-const CAT_BASE_H: f64 = 210.0;
+/// Cao hơn con mèo (tối đa 200): phần trên trong suốt, chừa chỗ cho bong bóng chat mọc lên.
+const CAT_BASE_H: f64 = 320.0;
 
 /// Đổi cỡ mèo: phóng cửa sổ + WebView theo `scale`, giữ nguyên mép dưới và tâm ngang của mèo.
 pub(crate) fn apply_cat_scale(app: &AppHandle, scale: f32) {
@@ -104,6 +104,7 @@ fn js_log(msg: String) {
 
 const MAIN: &str = "main";
 const LAUNCHER: &str = "launcher";
+static LAUNCHER_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Gửi một sự kiện cho con mèo (cửa sổ "main"): skin nào cũng nhận được qua `CatView.emit`.
 /// Tên: chat, taskAdded, taskDone, launcher (sự kiện chuột / giờ do chính cửa sổ mèo tạo).
@@ -124,7 +125,9 @@ fn show_launcher(app: &AppHandle, view: &str) {
     let Some(win) = app.get_webview_window(LAUNCHER) else {
         return;
     };
-    if !win.is_visible().unwrap_or(false) {
+    // Launcher là một cửa sổ bình thường (kéo, đổi cỡ được): chỉ đặt giữa màn hình lần mở đầu,
+    // sau đó giữ chỗ và cỡ bạn đã chọn.
+    if !LAUNCHER_PLACED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         let monitor = app
             .cursor_position()
             .ok()
@@ -148,6 +151,11 @@ fn show_launcher(app: &AppHandle, view: &str) {
     if !was_visible {
         cat_event(app, "launcher", serde_json::json!({ "open": true }));
     }
+}
+
+/// Mở launcher ở một màn hình (dùng từ module khác, ví dụ "addons").
+pub(crate) fn show_launcher_view(app: &AppHandle, view: &str) {
+    show_launcher(app, view);
 }
 
 #[tauri::command]
@@ -267,6 +275,34 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         tr!(en: "Schedules", vi: "Lịch chạy", zh: "计划", ja: "スケジュール"),
         None,
     )?;
+    let addons = item(
+        "addons",
+        tr!(en: "Add-ons", vi: "Addon", zh: "扩展", ja: "アドオン"),
+        None,
+    )?;
+    let app_list = addons::enabled_apps(app);
+    let apps_label = tr!(en: "Apps", vi: "App", zh: "应用", ja: "アプリ");
+    let apps = if app_list.is_empty() {
+        let none = MenuItem::with_id(
+            app,
+            "apps-none",
+            tr!(en: "No apps yet", vi: "Chưa có app nào", zh: "还没有应用", ja: "アプリはまだありません"),
+            false,
+            None::<&str>,
+        )?;
+        Submenu::with_items(app, apps_label, true, &[&none])?
+    } else {
+        let items = app_list
+            .iter()
+            .map(|(id, name)| MenuItem::with_id(app, format!("app:{id}"), name, true, None::<&str>))
+            .collect::<tauri::Result<Vec<_>>>()?;
+        let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items
+            .iter()
+            .map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+            .collect();
+        Submenu::with_items(app, apps_label, true, &refs)?
+    };
+    let gadgets = gadgets_submenu(app)?;
     let settings = item(
         "settings",
         tr!(en: "Settings", vi: "Cài đặt", zh: "设置", ja: "設定"),
@@ -292,9 +328,81 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &ask, &todos, &events, &jobs, &settings, &sep1, &toggle, &home, &sep2, &quit,
+            &ask, &todos, &events, &jobs, &apps, &gadgets, &addons, &settings, &sep1, &toggle,
+            &home, &sep2, &quit,
         ],
     )
+}
+
+/// Submenu "Gadget": mỗi gadget đang bật một mục "thêm lên desktop" (kèm số bản đang mở),
+/// và "Ẩn / hiện tất cả gadget".
+fn gadgets_submenu(app: &AppHandle) -> tauri::Result<Submenu<tauri::Wry>> {
+    let label = tr!(en: "Gadgets", vi: "Gadget", zh: "小组件", ja: "ガジェット");
+    let list = addons::enabled_gadgets(app);
+    if list.is_empty() {
+        let none = MenuItem::with_id(
+            app,
+            "gadgets-none",
+            tr!(en: "No gadgets yet", vi: "Chưa có gadget nào", zh: "还没有小组件", ja: "ガジェットはまだありません"),
+            false,
+            None::<&str>,
+        )?;
+        return Submenu::with_items(app, label, true, &[&none]);
+    }
+    let counts = addons::gadget::counts(app);
+    let mut items: Vec<MenuItem<tauri::Wry>> = vec![];
+    for (id, name) in &list {
+        let n = counts.iter().find(|(g, _)| g == id).map_or(0, |(_, c)| *c);
+        let text = if n > 0 {
+            tr!(en: "Add {name} ({n} on desktop)", vi: "Thêm {name} (đang có {n})", zh: "添加 {name}（已有 {n} 个）", ja: "{name} を追加（{n} 個表示中）")
+        } else {
+            tr!(en: "Add {name}", vi: "Thêm {name}", zh: "添加 {name}", ja: "{name} を追加")
+        };
+        items.push(MenuItem::with_id(
+            app,
+            format!("gadget:{id}"),
+            text,
+            true,
+            None::<&str>,
+        )?);
+    }
+    let sep = PredefinedMenuItem::separator(app)?;
+    let any_open = !counts.is_empty();
+    let toggle = MenuItem::with_id(
+        app,
+        "gadgets-toggle",
+        if addons::gadget::hidden() {
+            tr!(en: "Show gadgets", vi: "Hiện gadget", zh: "显示小组件", ja: "ガジェットを表示")
+        } else {
+            tr!(en: "Hide all gadgets", vi: "Ẩn tất cả gadget", zh: "隐藏所有小组件", ja: "すべてのガジェットを隠す")
+        },
+        any_open,
+        None::<&str>,
+    )?;
+    let mut refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items
+        .iter()
+        .map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
+        .collect();
+    refs.push(&sep);
+    refs.push(&toggle);
+    Submenu::with_items(app, label, true, &refs)
+}
+
+/// Mở app / thêm gadget từ khay. Còn quyền chưa cấp thì mở launcher để hỏi trước.
+fn open_addon_from_tray(app: &AppHandle, id: &str, gadget: bool) {
+    if addons::has_missing_grants(app, id) {
+        show_launcher_view(app, "addons");
+        let _ = app.emit_to(LAUNCHER, "addon-use", serde_json::json!({ "id": id }));
+        return;
+    }
+    let r = if gadget {
+        addons::gadget::add(app, id).map(|_| ())
+    } else {
+        addons::window::open(app, id)
+    };
+    if let Err(e) = r {
+        eprintln!("[mie] open add-on \"{id}\": {e}");
+    }
 }
 
 /// Đổi ngôn ngữ thì dựng lại menu khay.
@@ -314,9 +422,12 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "launcher" => show_launcher(app, "search"),
-            v @ ("todos" | "events" | "schedules" | "settings") => {
+            v @ ("todos" | "events" | "schedules" | "addons" | "settings") => {
                 show_launcher(app, if v == "todos" { "todo" } else { v })
             }
+            id if id.starts_with("app:") => open_addon_from_tray(app, &id[4..], false),
+            id if id.starts_with("gadget:") => open_addon_from_tray(app, &id[7..], true),
+            "gadgets-toggle" => addons::gadget::toggle_hidden(app),
             "toggle" => toggle_cat(app),
             "home" => {
                 if let Some(win) = app.get_webview_window(MAIN) {
@@ -344,9 +455,17 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Chỉ bản dev: cầu nối MCP (mcp-server-tauri) để AI chụp/đọc/điều khiển webview khi phát triển.
+    // Không xác thực nên chỉ nghe trên 127.0.0.1; bản release không có plugin này.
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(tauri_plugin_mcp_bridge::init_with_config(
+        tauri_plugin_mcp_bridge::Config::localhost_only(),
+    ));
+    builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -363,9 +482,9 @@ pub fn run() {
                 })
                 .build(),
         )
-        // Skin mèo dạng plugin: http://miecat.localhost/... (xem catskins.rs)
-        .register_uri_scheme_protocol(catskins::SCHEME, |ctx, request| {
-            catskins::handle_protocol(ctx.app_handle(), &request)
+        // Addon (skin, gadget, app): http://miecat.localhost/... (xem addons/protocol.rs)
+        .register_uri_scheme_protocol(addons::SCHEME, |ctx, request| {
+            addons::handle_protocol(ctx.app_handle(), &request)
         })
         // WebView2 có thể quên mức zoom khi trang tải lại (đổi skin): đặt lại mỗi lần tải xong.
         .on_page_load(|webview, payload| {
@@ -381,6 +500,11 @@ pub fn run() {
         })
         .manage(CatState::default())
         .manage(approval::Approvals::default())
+        .manage(addons::AddonsState::default())
+        .manage(addons::watch::Watcher::default())
+        .manage(addons::window::CatLimiter::default())
+        .manage(addons::sysapi::SysMonitor::default())
+        .manage(addons::sysapi::FetchLimiter::default())
         .invoke_handler(tauri::generate_handler![
             set_hit_rect,
             js_log,
@@ -393,6 +517,13 @@ pub fn run() {
             hide_launcher,
             open_launcher,
             history::list_history,
+            public_mcp::public_mcp_get,
+            public_mcp::public_mcp_set,
+            public_mcp::public_mcp_tool,
+            public_mcp::public_mcp_client_add,
+            public_mcp::public_mcp_client_revoke,
+            public_mcp::public_mcp_log,
+            public_mcp::public_mcp_log_clear,
             tools::run_tool,
             claude::chat_send,
             claude::chat_stop,
@@ -412,9 +543,47 @@ pub fn run() {
             approval::resolve_approval,
             settings::get_settings,
             settings::set_settings,
-            catskins::list_cat_skins,
-            catskins::open_cats_dir,
-            catskins::cat_action,
+            addons::list_cat_skins,
+            addons::list_addons,
+            addons::open_addons_dir,
+            addons::set_addon_enabled,
+            addons::set_addon_permissions,
+            addons::uninstall_addon,
+            addons::addon_clear_data,
+            addons::addon_storage,
+            addons::addon_settings_get,
+            addons::addon_settings_set,
+            addons::addon_notify,
+            addons::addon_clipboard_write,
+            addons::get_theme_css,
+            addons::addon_inspect_zip_path,
+            addons::addon_inspect_zip_bytes,
+            addons::addon_install_confirm,
+            addons::addon_install_cancel,
+            addons::addon_drop_zip,
+            addons::addon_migrate,
+            addons::addon_migrate_undo,
+            addons::addon_create,
+            addons::cat_action,
+            addons::window::open_addon_app,
+            addons::window::addon_app_shown,
+            addons::window::addon_app_info,
+            addons::window::addon_cat,
+            addons::gadget::gadget_info,
+            addons::gadget::gadget_menu,
+            addons::gadget::gadget_add,
+            addons::gadget::gadget_remove,
+            addons::gadget::gadget_list,
+            addons::gadget::gadget_settings_get,
+            addons::gadget::gadget_settings_set,
+            addons::gadget::gadget_storage,
+            addons::gadget::gadget_drag_start,
+            addons::gadget::gadget_drag_move,
+            addons::gadget::gadget_drag_end,
+            addons::sysapi::addon_system,
+            addons::sysapi::addon_battery,
+            addons::sysapi::addon_fetch,
+            addons::sysapi::addon_mie,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)
@@ -428,29 +597,18 @@ pub fn run() {
                 data_dir.join("settings.json"),
             ));
             settings::sync_autostart(app.handle());
-            catskins::install_examples(app.handle());
+            let dev_mode = app.state::<settings::SettingsStore>().get().addon_dev_mode;
+            addons::setup(app.handle(), dev_mode);
+            app.manage(public_mcp::PublicMcp::load(&data_dir));
             let bridge = bridge::start(app.handle().clone())?;
+            bridge::write_endpoint(&data_dir, bridge.port);
             app.manage(claude::setup(&data_dir, &bridge)?);
+            public_mcp::http::apply(app.handle());
 
             let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
             if let Err(e) = app.global_shortcut().register(hotkey) {
                 eprintln!("[mie] không đăng ký được Ctrl+Shift+Space (app khác đang dùng?): {e}");
             }
-
-            // Launcher tự ẩn khi bấm ra ngoài.
-            let launcher = app
-                .get_webview_window(LAUNCHER)
-                .expect("launcher window missing");
-            let handle = app.handle().clone();
-            launcher.on_window_event(move |event| {
-                if let WindowEvent::Focused(false) = event
-                    && let Some(w) = handle.get_webview_window(LAUNCHER)
-                    && w.is_visible().unwrap_or(false)
-                {
-                    let _ = w.hide();
-                    cat_event(&handle, "launcher", serde_json::json!({ "open": false }));
-                }
-            });
 
             build_tray(app)?;
             let win = app.get_webview_window(MAIN).expect("main window missing");
@@ -459,11 +617,19 @@ pub fn run() {
             place_bottom_right(&win)?;
             win.show()?;
 
+            addons::gadget::restore(app.handle(), None);
             spawn_click_through_loop(app.handle().clone());
             todo::spawn_reminder_loop(app.handle().clone());
             schedule::spawn_scheduler(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Mie Cat");
+        .build(tauri::generate_context!())
+        .expect("error while running Mie Cat")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Ok(dir) = app.path().app_data_dir()
+            {
+                bridge::remove_endpoint(&dir);
+            }
+        });
 }

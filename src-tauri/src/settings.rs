@@ -27,6 +27,10 @@ pub struct Settings {
     pub cat_skin: String,
     /// Hệ số phóng to / thu nhỏ con mèo (mọi skin): 1.0 = cỡ gốc 220x210.
     pub cat_scale: f32,
+    /// id của addon theme đang dùng; rỗng = màu mặc định.
+    pub theme: String,
+    /// Chế độ dev cho người làm addon: sửa file trong thư mục addons thì addon tự nạp lại.
+    pub addon_dev_mode: bool,
 }
 
 pub const CAT_SCALE_MIN: f32 = 0.6;
@@ -51,6 +55,8 @@ impl Default for Settings {
             language: "en".into(),
             cat_skin: "mie".into(),
             cat_scale: 1.0,
+            theme: String::new(),
+            addon_dev_mode: false,
         }
     }
 }
@@ -104,7 +110,11 @@ pub fn set_settings(
         s.cat_skin = "mie".into();
     }
     s.cat_scale = clamp_cat_scale(s.cat_scale);
+    if !s.theme.is_empty() && !crate::addons::manifest::valid_id(&s.theme) {
+        s.theme.clear();
+    }
     let old = store.get();
+    let dev_changed = old.addon_dev_mode != s.addon_dev_mode;
     let lang_changed = old.language != s.language;
     let scale_changed = old.cat_scale != s.cat_scale;
     // Tự khởi động: đăng ký / gỡ với Windows.
@@ -134,6 +144,9 @@ pub fn set_settings(
     }
     if scale_changed {
         crate::apply_cat_scale(&app, s.cat_scale);
+    }
+    if dev_changed {
+        crate::addons::watch::set(&app, s.addon_dev_mode);
     }
     let _ = app.emit("settings-changed", &s);
     Ok(s)

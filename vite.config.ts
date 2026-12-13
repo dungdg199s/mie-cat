@@ -1,14 +1,23 @@
 import { defineConfig } from "vite";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+// @ts-expect-error type error without @types/node package
+import { readFileSync } from "node:fs";
 const host = process.env.TAURI_DEV_HOST;
 
-// Dev only (cat-lab.html): skins import "/__sdk.js", which the app serves from its miecat:// protocol.
+// Dev only (cat-lab.html, app-lab.html): add-ons import "/__sdk.js" and use "/__sdk/ui.css", which the
+// app serves from its miecat:// protocol.
 const catSdk = {
-  name: "mie-cat-sdk",
+  name: "mie-addon-sdk",
   apply: "serve" as const,
   resolveId(id: string) {
-    return id === "/__sdk.js" ? `${process.cwd()}/src-tauri/cat-sdk/mie-cat-sdk.js` : null;
+    return id === "/__sdk.js" ? `${process.cwd()}/src-tauri/addon-sdk/mie-sdk.js` : null;
+  },
+  configureServer(server: { middlewares: { use: (path: string, fn: (req: unknown, res: { setHeader: (k: string, v: string) => void; end: (b: string) => void }) => void) => void } }) {
+    server.middlewares.use("/__sdk/ui.css", (_req, res) => {
+      res.setHeader("Content-Type", "text/css; charset=utf-8");
+      res.end(readFileSync(`${process.cwd()}/src-tauri/addon-sdk/ui.css`, "utf-8"));
+    });
   },
 };
 
@@ -20,12 +29,14 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // Hai trang: con mèo (index.html) và launcher (launcher.html)
+  // Các trang: con mèo (index.html), launcher (launcher.html), cửa sổ app của addon (addon-app.html)
   build: {
     rollupOptions: {
       input: {
         main: "index.html",
         launcher: "launcher.html",
+        "addon-app": "addon-app.html",
+        "addon-gadget": "addon-gadget.html",
       },
     },
   },
@@ -43,8 +54,8 @@ export default defineConfig(() => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
-      // (except the skin SDK and example skins, so cat-lab.html reloads when they change)
-      ignored: (path: string) => /[\\/]src-tauri[\\/]/.test(path) && !/[\\/]cat-sdk([\\/]|$)/.test(path),
+      // (except the add-on SDK, examples and templates, so cat-lab.html reloads when they change)
+      ignored: (path: string) => /[\\/]src-tauri[\\/]/.test(path) && !/[\\/]addon-sdk([\\/]|$)/.test(path),
     },
   },
 }));

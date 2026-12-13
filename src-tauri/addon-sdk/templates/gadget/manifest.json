@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "type": "gadget",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "author": "",
+  "description": { "en": "My desktop gadget", "vi": "Gadget desktop của tôi" },
+  "entry": "index.js",
+  "permissions": [],
+  "gadget": { "width": 200, "height": 120, "dragHandle": "[data-drag]" },
+  "settings": [
+    { "key": "text", "type": "string", "label": { "en": "Text", "vi": "Nội dung" }, "default": "Hello from Mie!" },
+    { "key": "color", "type": "color", "label": { "en": "Color", "vi": "Màu" }, "default": "#b4561c" }
+  ]
+}

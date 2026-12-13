@@ -49,17 +49,23 @@ body {
   }
 }
 
+/* Bong bóng neo đáy ngay trên đầu mèo (main.ts đặt `bottom` theo khung mèo) và mọc lên trên,
+   nên câu dài không che con mèo. Quá dài thì cắt bớt, phần còn lại có trong launcher. */
 .bubble {
   position: absolute;
-  top: 6px;
+  z-index: 2;
+  bottom: 150px;
   left: 50%;
-  max-width: 190px;
-  padding: 6px 12px;
-  border-radius: 14px;
+  /* --bs = 1 / cỡ mèo: bong bóng giữ cùng cỡ trên màn hình dù mèo to hay nhỏ. */
+  width: max-content;
+  max-width: calc(200px * var(--bs, 1));
+  padding: calc(6px * var(--bs, 1)) calc(11px * var(--bs, 1));
+  border-radius: calc(12px * var(--bs, 1));
   background: #fff;
   color: #222;
-  font-size: 13px;
+  font-size: calc(14px * var(--bs, 1));
   line-height: 1.35;
+  overflow-wrap: anywhere;
   text-align: center;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   pointer-events: none;
@@ -77,6 +83,13 @@ body {
   border: 7px solid transparent;
   border-bottom: 0;
   border-top-color: #fff;
+}
+
+.bubble-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--bubble-lines, 8);
+  overflow: hidden;
 }
 
 .bubble.show {

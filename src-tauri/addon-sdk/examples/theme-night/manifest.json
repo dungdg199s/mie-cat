@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 2,
+  "type": "theme",
+  "id": "theme-night",
+  "name": { "en": "Night", "vi": "Đêm", "zh": "夜晚", "ja": "夜" },
+  "version": "1.0.0",
+  "author": "Mie",
+  "description": {
+    "en": "A dark, warm theme that is easy on the eyes at night.",
+    "vi": "Theme tối, tông ấm, dịu mắt khi dùng ban đêm.",
+    "zh": "温暖的深色主题，夜间更护眼。",
+    "ja": "夜にやさしい、あたたかいダークテーマ。"
+  },
+  "entry": "theme.css"
+}

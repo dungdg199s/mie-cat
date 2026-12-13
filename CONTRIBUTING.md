@@ -51,8 +51,8 @@ CI runs the same checks on Windows.
 
 ## Cat skins
 
-Skins are documented in [docs/cat-skins.md](docs/cat-skins.md). The SDK lives in
-`src-tauri/cat-sdk/mie-cat-sdk.js` and the example in `src-tauri/cat-sdk/ginger/`; both are embedded
+Skins are documented in [docs/addons.md](docs/addons.md). The SDK lives in
+`src-tauri/addon-sdk/mie-sdk.js` and the example in `src-tauri/addon-sdk/examples/ginger/`; both are embedded
 in the app and the example is copied to the skins folder on first run. If you change the message
 protocol, update the SDK, `src/cat/plugin.ts` and the docs together.
 

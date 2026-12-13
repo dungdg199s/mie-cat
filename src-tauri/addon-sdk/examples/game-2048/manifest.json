@@ -1,0 +1,18 @@
+{
+  "manifestVersion": 2,
+  "type": "app",
+  "id": "game-2048",
+  "name": "2048",
+  "version": "1.0.0",
+  "author": "Mie",
+  "description": {
+    "en": "Slide the tiles, join equal numbers and reach 2048. Mie cheers when you do.",
+    "vi": "Trượt các ô, gộp số giống nhau để đạt 2048. Mie sẽ cổ vũ khi bạn làm được.",
+    "zh": "滑动方块,合并相同的数字,达到 2048。成功时 Mie 会为你欢呼。",
+    "ja": "タイルをスライドして同じ数字を合わせ、2048 を目指そう。達成すると Mie が喜びます。"
+  },
+  "icon": "icon.svg",
+  "entry": "index.js",
+  "permissions": ["storage"],
+  "window": { "width": 400, "height": 540, "minWidth": 320, "minHeight": 440, "resizable": true }
+}

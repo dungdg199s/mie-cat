@@ -1,0 +1,127 @@
+/* Mie UI kit for add-on apps and gadgets: served at /__sdk/ui.css and added automatically.
+   Colors follow Mie's theme (the --bg, --fg, --accent … variables are set by the SDK). */
+:root {
+  --bg: #fffaf3;
+  --rail: #f5ece0;
+  --side: #fdf5ea;
+  --fg: #2b2622;
+  --fg2: #4a423b;
+  --muted: #6f655c;
+  --line: #eadfd2;
+  --line2: #e0d3c4;
+  --accent: #b4561c;
+  --accent-soft: #fbe2cc;
+  --hover: #f6ebde;
+  --ok: #2f7a46;
+  --ok-soft: #e3f1e7;
+  --err: #a8231a;
+  --err-soft: #fde4e1;
+  --radius: 10px;
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+/* Hidden means hidden, even when a class sets display (a common trap: an overlay with
+   display: grid and the hidden attribute still covers everything). */
+[hidden] { display: none !important; }
+
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Gadget windows are transparent: the gadget draws its own card. */
+html.mie-gadget, html.mie-gadget body { background: transparent; }
+html.mie-dragging, html.mie-dragging * { cursor: grabbing !important; }
+/* A card for gadgets: themed background, rounded, with a soft shadow. Opaque: text on a transparent
+   window loses ClearType and looks faint. */
+.mie-gadget-card {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+h1, h2, h3 { margin: 0 0 8px; line-height: 1.25; }
+h1 { font-size: 20px; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
+p { margin: 0 0 8px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+
+/* Layout */
+.mie-stack { display: flex; flex-direction: column; gap: 8px; }
+.mie-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mie-grow { flex: 1; min-width: 0; }
+.mie-pad { padding: 16px; }
+.mie-scroll { overflow: auto; }
+
+/* Buttons */
+.mie-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 0 14px;
+  border: 1px solid var(--line2); border-radius: var(--radius);
+  background: var(--side); color: var(--fg);
+  font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.mie-btn:hover { background: var(--hover); }
+.mie-btn:focus-visible, .mie-input:focus-visible, .mie-select:focus-visible, .mie-tab:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.mie-btn:disabled { opacity: 0.5; cursor: default; }
+.mie-btn.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.mie-btn.primary:hover { filter: brightness(1.08); }
+.mie-btn.danger { color: var(--err); }
+.mie-btn.small { min-height: 26px; padding: 0 10px; font-size: 12px; }
+.mie-btn.icon { width: 34px; padding: 0; }
+
+/* Fields */
+.mie-input, .mie-select, .mie-textarea {
+  min-height: 34px; padding: 6px 10px;
+  border: 1px solid var(--line2); border-radius: var(--radius);
+  background: var(--bg); color: var(--fg); font: inherit;
+}
+.mie-textarea { min-height: 80px; resize: vertical; }
+.mie-label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.mie-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.mie-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Card, list, badge */
+.mie-card { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--side); }
+.mie-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); }
+.mie-list > li { padding: 8px 12px; border-top: 1px solid var(--line); }
+.mie-list > li:first-child { border-top: 0; }
+.mie-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600;
+}
+
+/* Tabs */
+.mie-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.mie-tab {
+  min-height: 30px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--fg2); font: inherit; cursor: pointer;
+}
+.mie-tab:hover { background: var(--hover); }
+.mie-tab[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+
+/* Dialog: <dialog class="mie-dialog"> */
+.mie-dialog {
+  width: min(380px, calc(100vw - 32px)); padding: 16px;
+  border: 1px solid var(--line2); border-radius: 14px;
+  background: var(--bg); color: var(--fg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+}
+.mie-dialog::backdrop { background: rgba(43, 38, 34, 0.28); }
+
+/* Drag handle for gadgets: add data-drag to the element the user can drag */
+[data-drag] { cursor: grab; }

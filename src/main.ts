@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, inTauri, isDueNow, settingsApi, skinsApi, windowApi, type Task } from "./api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { addonsApi, api, inTauri, isDueNow, settingsApi, skinsApi, windowApi, type Task } from "./api";
 import { play } from "./sound";
 import { getLang, syncLanguage, t } from "./i18n";
 import { CAT_EVENTS, cachedSkin, createCat, isBuiltIn, type CatEventName, type CatHooks, type CatView } from "./cat";
@@ -18,7 +19,7 @@ window.addEventListener("error", (e) => log(`JS error: ${e.message} @ ${e.filena
 window.addEventListener("unhandledrejection", (e) => log(`Unhandled: ${e.reason}`));
 
 // ---------- Con mèo ----------
-// Kiểu mèo: "mie" (vẽ tay, mặc định), "classic" (Lottie) hoặc id một skin plugin trong thư mục cats.
+// Kiểu mèo: "mie" (vẽ tay, mặc định), "classic" (Lottie) hoặc id một skin addon trong thư mục addons.
 // Đổi kiểu (launcher → bấm logo) → cửa sổ tải lại.
 const skinId = cachedSkin();
 const hooks: CatHooks = {
@@ -51,6 +52,8 @@ const HIT_PADDING = 6;
 
 function reportHitRect() {
   const r = cat.hitBox();
+  // Skin tải xong / đổi dáng sau khi bong bóng đã hiện: kéo bong bóng theo đầu mèo.
+  if (r && bubbleEl.classList.contains("show")) placeBubble();
   if (!r || !inTauri) return;
   invoke("set_hit_rect", {
     x: r.left - HIT_PADDING,
@@ -123,7 +126,29 @@ if (inTauri)
     const name = e.payload.name as CatEventName;
     if (!CAT_EVENTS.includes(name)) return;
     if (name === "chat" || name === "taskDone") wake();
+    if (name === "launcher") launcherOpen = !!e.payload.data?.open;
     cat.emit(name, e.payload.data ?? {});
+  });
+
+// App / gadget của addon nhờ mèo (Rust đã kiểm tra và giới hạn tần suất).
+let moodTimer: number | undefined;
+if (inTauri)
+  void listen<{ op: string; text?: string; mood?: string; ms?: number; id?: string }>("cat-command", (e) => {
+    const c = e.payload;
+    wake();
+    if (c.op === "say" && c.text) hooks.say?.(c.text, c.ms ?? 3000);
+    else if (c.op === "mood" && c.mood && !alerting.length) {
+      window.clearTimeout(moodTimer);
+      const mood = c.mood as Parameters<CatView["setMood"]>[0];
+      if (mood === "happy") cat.pet();
+      else {
+        cat.setMood(mood);
+        moodTimer = window.setTimeout(() => cat.getMood() === mood && cat.setMood("idle"), c.ms ?? 2000);
+      }
+    } else if (c.op === "action" && c.id) {
+      if (cat.getMood() === "sleep") cat.setMood("idle");
+      cat.doAction(c.id);
+    }
   });
 
 // Skin có hành động riêng: launcher bấm nút → chạy; lúc rảnh thì thỉnh thoảng tự làm một cái.
@@ -143,8 +168,30 @@ window.setTimeout(idleActionLoop, 2 * 60_000);
 let bubbleTimer: number | undefined;
 
 /** Hiện bong bóng; `ms = 0` thì giữ nguyên tới khi có câu khác. */
+/** Cỡ mèo (Cài đặt): cửa sổ mèo phóng theo, bong bóng thì không. */
+let catScale = 1;
+// Câu chào lúc mở app hiện trước khi cài đặt tải xong: tải xong thì đặt lại bong bóng đang hiện.
+const setCatScale = (v?: number) => {
+  catScale = v ?? 1;
+  if (bubbleEl.classList.contains("show")) placeBubble();
+};
+settingsApi.get().then((s) => setCatScale(s.catScale)).catch(() => {});
+settingsApi.onChanged((s) => setCatScale(s.catScale));
+
+/** Đặt bong bóng ngay trên đầu mèo; số dòng tối đa theo chỗ trống phía trên. */
+function placeBubble() {
+  const top = cat.hitBox()?.top ?? window.innerHeight - 160;
+  const bottom = Math.max(0, window.innerHeight - top + 4);
+  bubbleEl.style.bottom = `${bottom}px`;
+  const bs = 1 / catScale;
+  bubbleEl.style.setProperty("--bs", String(bs));
+  const room = window.innerHeight - bottom - 6 - 14 * bs; // lề trên + padding
+  bubbleEl.style.setProperty("--bubble-lines", String(Math.max(2, Math.floor(room / (19 * bs)))));
+}
+
 function say(text: string, ms = 3000) {
-  bubbleEl.textContent = text;
+  placeBubble();
+  bubbleEl.replaceChildren(Object.assign(document.createElement("div"), { className: "bubble-text", textContent: text }));
   bubbleEl.classList.add("show");
   window.clearTimeout(bubbleTimer);
   if (ms > 0) bubbleTimer = window.setTimeout(() => bubbleEl.classList.remove("show"), ms);
@@ -219,6 +266,8 @@ if (inTauri) {
 
 // ---------- Bấm vào mèo ----------
 let lastClickAt = 0;
+/** Launcher đang mở: bấm mèo thì đóng nó (launcher không tự đóng khi bấm ra ngoài). */
+let launcherOpen = false;
 
 function onCatClick() {
   const now = Date.now();
@@ -231,6 +280,11 @@ function onCatClick() {
     setAlertMode(false);
     hush();
     windowApi.openLauncher(kind === "event" ? "events" : kind === "schedule" ? "schedules" : "todo");
+    return;
+  }
+  if (launcherOpen) {
+    launcherOpen = false;
+    void windowApi.hideLauncher();
     return;
   }
   const open = tasks.filter((t) => !t.done).length;
@@ -331,4 +385,20 @@ const syncSkin = (skin: string | undefined) => {
 };
 settingsApi.get().then((x) => syncSkin(x.catSkin)).catch(() => {});
 settingsApi.onChanged((x) => syncSkin(x.catSkin));
+
+// Skin addon đang dùng bị sửa (chế độ dev), tắt, gỡ hay cài lại → tải lại cửa sổ.
+if (!isBuiltIn(skinId)) {
+  void addonsApi.onChanged((e) => {
+    if (e.ids.length === 0 || e.ids.includes(skinId)) location.reload();
+  });
+}
+
+// Thả file .zip lên con mèo → mở trang Addons với hộp xác nhận cài.
+if (inTauri) {
+  void getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type !== "drop") return;
+    const zip = e.payload.paths.find((p) => p.toLowerCase().endsWith(".zip"));
+    if (zip) addonsApi.dropZip(zip).catch((err) => log(`drop zip: ${err}`));
+  });
+}
 say(t("greet"), 4000);

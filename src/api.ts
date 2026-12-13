@@ -196,9 +196,13 @@ export interface Settings {
   catSkin: string;
   /** Cat size multiplier, 0.6 – 1.6 (1 = 220x210 window). */
   catScale: number;
+  /** id of the theme add-on in use; "" = default colors. */
+  theme: string;
+  /** Reload add-ons automatically when their files change. */
+  addonDevMode: boolean;
 }
 
-let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie", catScale: 1 };
+let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie", catScale: 1, theme: "", addonDevMode: false };
 const settingsListeners = new Set<(s: Settings) => void>();
 
 export const settingsApi = {
@@ -222,6 +226,8 @@ export interface ApprovalRequest {
   title: string;
   command: string;
   detail: string;
+  /** App bên ngoài đang xin (MCP công khai). */
+  client?: string | null;
 }
 
 export const approvalApi = {
@@ -232,6 +238,48 @@ export const approvalApi = {
   },
   onDone: (fn: (r: { id: number; allowed: boolean }) => void): void => {
     if (inTauri) void listen<{ id: number; allowed: boolean }>("approval-done", (e) => fn(e.payload));
+  },
+};
+
+// ---------- MCP công khai ----------
+export interface PublicMcpClient {
+  id: string;
+  name: string;
+  created: number;
+  lastUsed?: number | null;
+  lastTool?: string | null;
+}
+
+export interface PublicMcpInfo {
+  enabled: boolean;
+  port: number;
+  tools: { name: string; on: boolean; risky: boolean }[];
+  clients: PublicMcpClient[];
+  httpRunning: boolean;
+  httpError?: string | null;
+  exe: string;
+}
+
+export interface PublicMcpLog {
+  at: number;
+  client: string;
+  tool: string;
+  ok: boolean;
+  error?: string | null;
+}
+
+const mockMcp: PublicMcpInfo = { enabled: false, port: 47821, tools: [], clients: [], httpRunning: false, exe: "mie-cat.exe" };
+
+export const publicMcpApi = {
+  get: (): Promise<PublicMcpInfo> => (inTauri ? invoke("public_mcp_get") : Promise.resolve(mockMcp)),
+  set: (enabled: boolean, port: number): Promise<PublicMcpInfo> => invoke("public_mcp_set", { enabled, port }),
+  tool: (name: string, on: boolean): Promise<PublicMcpInfo> => invoke("public_mcp_tool", { name, on }),
+  addClient: (name: string): Promise<{ client: PublicMcpClient; token: string }> => invoke("public_mcp_client_add", { name }),
+  revoke: (id: string): Promise<PublicMcpInfo> => invoke("public_mcp_client_revoke", { id }),
+  log: (): Promise<PublicMcpLog[]> => (inTauri ? invoke("public_mcp_log") : Promise.resolve([])),
+  clearLog: (): Promise<void> => invoke("public_mcp_log_clear"),
+  onChanged: (fn: () => void): void => {
+    if (inTauri) void listen("public-mcp-changed", () => fn());
   },
 };
 
@@ -318,12 +366,145 @@ import type { SkinInfo } from "./cat/plugin";
 
 export const skinsApi = {
   list: (): Promise<SkinInfo[]> => (inTauri ? invoke("list_cat_skins") : Promise.resolve([])),
-  openDir: (): Promise<void> => (inTauri ? invoke("open_cats_dir") : Promise.resolve()),
   /** Ask the desktop cat (main window) to play one of its custom actions. */
   action: (id: string): Promise<void> => (inTauri ? invoke("cat_action", { id }) : Promise.resolve()),
 };
 
-export type LauncherView = "search" | "previous" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats";
+// ---------- Addon (manifest v2) ----------
+export type AddonType = "skin" | "gadget" | "app" | "theme";
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+export interface SettingDef {
+  key: string;
+  type: "string" | "number" | "boolean" | "select" | "color";
+  label: unknown;
+  default: Json;
+  options?: Json[];
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+export interface AddonInfo {
+  id: string;
+  type: AddonType;
+  manifestVersion: number;
+  name: unknown;
+  author: string;
+  version: string;
+  description: unknown;
+  icon: string | null;
+  width: number;
+  height: number;
+  permissions: string[];
+  missingGrants: string[];
+  settings: SettingDef[];
+  enabled: boolean;
+  error: string | null;
+  legacy: boolean;
+  migration: string | null;
+  canUndoMigration: boolean;
+  dataBytes: number;
+}
+
+export interface InstallPreview {
+  token: string;
+  id: string;
+  manifest: { type: AddonType; name: unknown; version: string; author: string; description: unknown; permissions: string[] };
+  files: number;
+  unpacked: number;
+  existingVersion: string | null;
+  permissions: string[];
+}
+
+const off = <T>(v: T) => Promise.resolve(v);
+
+export const addonsApi = {
+  list: (): Promise<AddonInfo[]> => (inTauri ? invoke("list_addons") : off([])),
+  openDir: (id?: string): Promise<void> => (inTauri ? invoke("open_addons_dir", { id: id ?? null }) : off(undefined)),
+  setEnabled: (id: string, enabled: boolean): Promise<void> => (inTauri ? invoke("set_addon_enabled", { id, enabled }) : off(undefined)),
+  setPermissions: (id: string, permissions: string[], grant: boolean): Promise<void> =>
+    inTauri ? invoke("set_addon_permissions", { id, permissions, grant }) : off(undefined),
+  uninstall: (id: string, keepData: boolean): Promise<void> => (inTauri ? invoke("uninstall_addon", { id, keepData }) : off(undefined)),
+  clearData: (id: string): Promise<void> => (inTauri ? invoke("addon_clear_data", { id }) : off(undefined)),
+  storage: (id: string, op: string, key?: string, value?: Json): Promise<Json> =>
+    inTauri ? invoke("addon_storage", { id, op, key: key ?? null, value: value ?? null }) : off(null),
+  settingsGet: (id: string): Promise<Record<string, Json>> => (inTauri ? invoke("addon_settings_get", { id }) : off({})),
+  settingsSet: (id: string, values: Record<string, Json>): Promise<Record<string, Json>> =>
+    inTauri ? invoke("addon_settings_set", { id, values }) : off(values),
+  notify: (id: string, text: string): Promise<void> => (inTauri ? invoke("addon_notify", { id, text }) : off(undefined)),
+  clipboardWrite: (id: string, text: string): Promise<void> => (inTauri ? invoke("addon_clipboard_write", { id, text }) : off(undefined)),
+  themeCss: (): Promise<string> => (inTauri ? invoke("get_theme_css") : off("")),
+  inspectZip: async (file: File): Promise<InstallPreview> => {
+    if (!inTauri) throw new Error("Only in the app");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return invoke("addon_inspect_zip_bytes", bytes, { headers: { "x-file-name": file.name.replace(/[^\x20-\x7e]/g, "_") } });
+  },
+  inspectZipPath: (path: string): Promise<InstallPreview> => invoke("addon_inspect_zip_path", { path }),
+  installConfirm: (token: string, grant: boolean): Promise<string> => invoke("addon_install_confirm", { token, grant }),
+  installCancel: (token: string): Promise<void> => (inTauri ? invoke("addon_install_cancel", { token }) : off(undefined)),
+  dropZip: (path: string): Promise<void> => invoke("addon_drop_zip", { path }),
+  migrate: (id: string): Promise<void> => invoke("addon_migrate", { id }),
+  migrateUndo: (id: string): Promise<void> => invoke("addon_migrate_undo", { id }),
+  create: (kind: "skin" | "theme" | "app" | "gadget", name: string): Promise<string> => invoke("addon_create", { kind, name }),
+  /** Open an app add-on in its own window (focus it if already open). */
+  openApp: (id: string): Promise<void> => invoke("open_addon_app", { id }),
+  appInfo: (id: string): Promise<{ id: string; name: Json; icon: string | null; resizable: boolean }> => invoke("addon_app_info", { id }),
+  appShown: (): Promise<void> => (inTauri ? invoke("addon_app_shown") : off(undefined)),
+  /** An app / gadget asks the cat: say, mood or action (rate limited in Rust). */
+  cat: (id: string, op: "say" | "mood" | "action", params: Record<string, unknown>): Promise<void> =>
+    inTauri ? invoke("addon_cat", { id, op, params }) : off(undefined),
+  /** Permission-gated data for apps / gadgets (checked in Rust). */
+  system: (id: string, fields: string[]): Promise<Json> => (inTauri ? invoke("addon_system", { id, fields }) : off({})),
+  battery: (id: string): Promise<Json> => (inTauri ? invoke("addon_battery", { id }) : off(null)),
+  fetch: (id: string, url: string, method?: string, headers?: Record<string, string>, body?: string): Promise<Json> =>
+    invoke("addon_fetch", { id, url, method: method ?? null, headers: headers ?? null, body: body ?? null }),
+  mie: (id: string, what: "tasks" | "events"): Promise<Json> => (inTauri ? invoke("addon_mie", { id, what }) : off([])),
+  // ---------- Gadgets ----------
+  gadgetAdd: (id: string): Promise<number> => invoke("gadget_add", { id }),
+  gadgetRemove: (id: string, n: number): Promise<void> => invoke("gadget_remove", { id, n }),
+  gadgetList: (): Promise<{ id: string; n: number }[]> => (inTauri ? invoke("gadget_list") : off([])),
+  gadgetSettingsGet: (id: string, n: number): Promise<Record<string, Json>> => invoke("gadget_settings_get", { id, n }),
+  gadgetSettingsSet: (id: string, n: number, values: Record<string, Json>): Promise<Record<string, Json>> =>
+    invoke("gadget_settings_set", { id, n, values }),
+  /** A gadget was added / removed (tray, right-click menu, Add-ons page). */
+  onGadgetsChanged: (fn: () => void): Promise<() => void> => (inTauri ? listen("gadgets-changed", () => fn()) : off(() => {})),
+  /** Right-click menu → Settings on a gadget: open its settings form in the launcher. */
+  onGadgetSettingsOpen: (fn: (e: { id: string; n: number }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string; n: number }>("gadget-settings-open", (e) => fn(e.payload)) : off(() => {}),
+  /** Tray asked to open an add-on that still needs permissions: ask here first. */
+  onUseRequest: (fn: (e: { id: string }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string }>("addon-use", (e) => fn(e.payload)) : off(() => {}),
+  /** Add-on list or files changed. `dev`: a file was edited (dev mode); `ids` empty = maybe all. */
+  onChanged: (fn: (e: { ids: string[]; dev: boolean }) => void): Promise<() => void> =>
+    inTauri ? listen<{ ids: string[]; dev: boolean }>("addons-changed", (e) => fn(e.payload)) : off(() => {}),
+  onStorage: (fn: (e: { id: string; key: string | null; value: Json }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string; key: string | null; value: Json }>("addon-storage", (e) => fn(e.payload)) : off(() => {}),
+  onSettings: (fn: (e: { id: string; values: Record<string, Json> }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string; values: Record<string, Json> }>("addon-settings", (e) => fn(e.payload)) : off(() => {}),
+  onInstallRequest: (fn: (e: { preview?: InstallPreview; error?: string }) => void): Promise<() => void> =>
+    inTauri ? listen<{ preview?: InstallPreview; error?: string }>("addon-install", (e) => fn(e.payload)) : off(() => {}),
+};
+
+/** Pick the user's language from a manifest text ("x" or { en, vi, … }). */
+export function localized(v: unknown, lang: string): string {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const s = o[lang] ?? o.en ?? Object.values(o)[0];
+    return typeof s === "string" ? s : "";
+  }
+  return "";
+}
+
+/** ":root { --bg: #fff; }" → { "--bg": "#fff" } */
+export function parseThemeVars(css: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of css.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;}]+)/gi)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+export type LauncherView = "search" | "previous" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats" | "addons";
 
 export const windowApi = {
   hideLauncher: (): Promise<void> => (inTauri ? invoke("hide_launcher") : Promise.resolve()),

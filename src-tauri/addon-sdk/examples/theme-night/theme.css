@@ -1,0 +1,20 @@
+/* Night: a warm dark theme. Only the variables listed in docs/addons.md are used. */
+:root {
+  --bg: #1f1b18;
+  --rail: #2a2420;
+  --side: #26211d;
+  --fg: #f3ede4;
+  --fg2: #e0d6ca;
+  --muted: #a99d90;
+  --line: #3a322c;
+  --line2: #4a4038;
+  --accent: #f39a5a;
+  --accent-soft: #4a2f1d;
+  --hover: #332b25;
+  --ok: #7fc89a;
+  --ok-soft: #22382a;
+  --err: #ff8a7a;
+  --err-soft: #4a221d;
+  --surface: #2c2622;
+  --on-accent: #1f1b18;
+}
