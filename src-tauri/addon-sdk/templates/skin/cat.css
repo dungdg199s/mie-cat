@@ -1,0 +1,11 @@
+.cat { display: block; width: 100%; height: 100%; }
+.fur { fill: var(--fur, #e89a5a); stroke: #2b2622; stroke-width: 3; stroke-linejoin: round; }
+.eye { fill: #2b2622; transition: transform 0.2s; transform-origin: center; transform-box: fill-box; }
+.mouth { fill: none; stroke: #2b2622; stroke-width: 3; stroke-linecap: round; }
+.cat[data-mood="sleep"] .eye { transform: scaleY(0.15); }
+.cat[data-mood="happy"] .eye { transform: scaleY(0.6); }
+.cat[data-mood="alert"] { animation: hop 0.5s ease-in-out infinite alternate; }
+.cat.wave { animation: wave 0.8s ease-in-out; }
+@keyframes hop { to { transform: translateY(-6px); } }
+@keyframes wave { 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .cat { animation: none !important; } }

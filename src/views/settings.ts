@@ -3,6 +3,7 @@ import { chatApi, settingsApi, windowApi, type Settings } from "../api";
 import { getLang, LANGS, t } from "../i18n";
 import { play } from "../sound";
 import { h, switchEl, toast } from "../ui";
+import { addonsApi } from "../api";
 
 let settings: Settings | null = null;
 let bodyEl: HTMLElement;
@@ -84,6 +85,11 @@ export function render() {
       setRow(t("volume"), "", h("div.inline", {}, volume, h("button.btn", { type: "button", onclick: () => play("reminder", true) }, t("test")))),
     ),
     section(t("secReminders"), setRow(t("breakLabel"), t("breakHint"), breakSel)),
+    section(
+      t("secAddons"),
+      setRow(t("addonsManage"), t("addonsManageHint"), h("div.inline", {}, h("button.btn", { type: "button", onclick: () => windowApi.openLauncher("addons") }, t("navAddons")), h("button.btn", { type: "button", onclick: () => addonsApi.openDir() }, t("aOpenFolder")))),
+      setRow(t("addonDev"), t("addonDevHint"), switchEl(!!s.addonDevMode, t("addonDev"), (on) => save({ addonDevMode: on }))),
+    ),
     section(t("secStartup"), setRow(t("autostart"), t("autostartHint"), switchEl(s.autostart, t("autostart"), (on) => save({ autostart: on })))),
     section(
       t("secClaude"),

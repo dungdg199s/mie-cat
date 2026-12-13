@@ -3,12 +3,12 @@ import { defineConfig } from "vite";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
-// Dev only (cat-lab.html): skins import "/__sdk.js", which the app serves from its miecat:// protocol.
+// Dev only (cat-lab.html): add-ons import "/__sdk.js", which the app serves from its miecat:// protocol.
 const catSdk = {
-  name: "mie-cat-sdk",
+  name: "mie-addon-sdk",
   apply: "serve" as const,
   resolveId(id: string) {
-    return id === "/__sdk.js" ? `${process.cwd()}/src-tauri/cat-sdk/mie-cat-sdk.js` : null;
+    return id === "/__sdk.js" ? `${process.cwd()}/src-tauri/addon-sdk/mie-sdk.js` : null;
   },
 };
 
@@ -43,8 +43,8 @@ export default defineConfig(() => ({
       : undefined,
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
-      // (except the skin SDK and example skins, so cat-lab.html reloads when they change)
-      ignored: (path: string) => /[\\/]src-tauri[\\/]/.test(path) && !/[\\/]cat-sdk([\\/]|$)/.test(path),
+      // (except the add-on SDK, examples and templates, so cat-lab.html reloads when they change)
+      ignored: (path: string) => /[\\/]src-tauri[\\/]/.test(path) && !/[\\/]addon-sdk([\\/]|$)/.test(path),
     },
   },
 }));

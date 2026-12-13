@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 2,
+  "type": "skin",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "author": "",
+  "description": { "en": "My first skin", "vi": "Skin đầu tiên của tôi" },
+  "entry": "cat.js",
+  "width": 160,
+  "height": 150,
+  "settings": [
+    { "key": "color", "type": "color", "label": { "en": "Fur color", "vi": "Màu lông" }, "default": "#e89a5a" }
+  ]
+}

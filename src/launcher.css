@@ -1479,3 +1479,277 @@ kbd {
 .pad {
   padding: 4px 10px;
 }
+
+/* Add-ons page */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 24px 10px;
+  flex-wrap: wrap;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.tab .count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.skin-tile.off .skin-preview,
+.addon-card.off .addon-card-head {
+  opacity: 0.55;
+}
+
+.addon-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  padding: 0 6px 6px;
+}
+
+.addon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.addon-card.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.addon-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.addon-card-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.addon-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: contain;
+}
+
+.addon-icon.blank {
+  background: var(--side);
+  border: 1px solid var(--line);
+}
+
+.addon-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.addon-notes:empty {
+  display: none;
+}
+
+.addon-notes .form-error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  background: var(--side);
+  color: var(--muted);
+}
+
+.badge.warn {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.upgrade {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--side);
+}
+
+.upgrade .btn {
+  align-self: flex-start;
+}
+
+.btn.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.btn.link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  padding-left: 0;
+}
+
+.btn.danger {
+  color: var(--err);
+}
+
+.btn.primary.danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+
+.addon-manage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.more-menu {
+  position: relative;
+}
+
+.more-menu > summary {
+  list-style: none;
+}
+
+.more-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-menu .menu {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 4px);
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--hover);
+}
+
+.menu-item.danger {
+  color: var(--err);
+}
+
+.addon-dialog {
+  width: min(460px, calc(100vw - 48px));
+  padding: 20px;
+  border: 1px solid var(--line2);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+}
+
+.addon-dialog::backdrop {
+  background: rgba(43, 38, 34, 0.28);
+}
+
+.addon-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+.dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow: auto;
+}
+
+.dlg-body p {
+  margin: 0;
+}
+
+.addon-dialog .form-actions {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+.perm-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.form-grid.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.install-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

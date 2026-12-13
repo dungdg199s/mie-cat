@@ -1,6 +1,6 @@
+mod addons;
 mod approval;
 mod bridge;
-mod catskins;
 mod claude;
 mod events;
 mod history;
@@ -150,6 +150,11 @@ fn show_launcher(app: &AppHandle, view: &str) {
     }
 }
 
+/// Mở launcher ở một màn hình (dùng từ module khác, ví dụ "addons").
+pub(crate) fn show_launcher_view(app: &AppHandle, view: &str) {
+    show_launcher(app, view);
+}
+
 #[tauri::command]
 fn hide_launcher(app: AppHandle) {
     if let Some(w) = app.get_webview_window(LAUNCHER)
@@ -267,6 +272,11 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         tr!(en: "Schedules", vi: "Lịch chạy", zh: "计划", ja: "スケジュール"),
         None,
     )?;
+    let addons = item(
+        "addons",
+        tr!(en: "Add-ons", vi: "Addon", zh: "扩展", ja: "アドオン"),
+        None,
+    )?;
     let settings = item(
         "settings",
         tr!(en: "Settings", vi: "Cài đặt", zh: "设置", ja: "設定"),
@@ -292,7 +302,7 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
         &[
-            &ask, &todos, &events, &jobs, &settings, &sep1, &toggle, &home, &sep2, &quit,
+            &ask, &todos, &events, &jobs, &addons, &settings, &sep1, &toggle, &home, &sep2, &quit,
         ],
     )
 }
@@ -314,7 +324,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "launcher" => show_launcher(app, "search"),
-            v @ ("todos" | "events" | "schedules" | "settings") => {
+            v @ ("todos" | "events" | "schedules" | "addons" | "settings") => {
                 show_launcher(app, if v == "todos" { "todo" } else { v })
             }
             "toggle" => toggle_cat(app),
@@ -347,6 +357,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -363,9 +374,9 @@ pub fn run() {
                 })
                 .build(),
         )
-        // Skin mèo dạng plugin: http://miecat.localhost/... (xem catskins.rs)
-        .register_uri_scheme_protocol(catskins::SCHEME, |ctx, request| {
-            catskins::handle_protocol(ctx.app_handle(), &request)
+        // Addon (skin, gadget, app): http://miecat.localhost/... (xem addons/protocol.rs)
+        .register_uri_scheme_protocol(addons::SCHEME, |ctx, request| {
+            addons::handle_protocol(ctx.app_handle(), &request)
         })
         // WebView2 có thể quên mức zoom khi trang tải lại (đổi skin): đặt lại mỗi lần tải xong.
         .on_page_load(|webview, payload| {
@@ -381,6 +392,8 @@ pub fn run() {
         })
         .manage(CatState::default())
         .manage(approval::Approvals::default())
+        .manage(addons::AddonsState::default())
+        .manage(addons::watch::Watcher::default())
         .invoke_handler(tauri::generate_handler![
             set_hit_rect,
             js_log,
@@ -412,9 +425,28 @@ pub fn run() {
             approval::resolve_approval,
             settings::get_settings,
             settings::set_settings,
-            catskins::list_cat_skins,
-            catskins::open_cats_dir,
-            catskins::cat_action,
+            addons::list_cat_skins,
+            addons::list_addons,
+            addons::open_addons_dir,
+            addons::set_addon_enabled,
+            addons::set_addon_permissions,
+            addons::uninstall_addon,
+            addons::addon_clear_data,
+            addons::addon_storage,
+            addons::addon_settings_get,
+            addons::addon_settings_set,
+            addons::addon_notify,
+            addons::addon_clipboard_write,
+            addons::get_theme_css,
+            addons::addon_inspect_zip_path,
+            addons::addon_inspect_zip_bytes,
+            addons::addon_install_confirm,
+            addons::addon_install_cancel,
+            addons::addon_drop_zip,
+            addons::addon_migrate,
+            addons::addon_migrate_undo,
+            addons::addon_create,
+            addons::cat_action,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)
@@ -428,7 +460,8 @@ pub fn run() {
                 data_dir.join("settings.json"),
             ));
             settings::sync_autostart(app.handle());
-            catskins::install_examples(app.handle());
+            let dev_mode = app.state::<settings::SettingsStore>().get().addon_dev_mode;
+            addons::setup(app.handle(), dev_mode);
             let bridge = bridge::start(app.handle().clone())?;
             app.manage(claude::setup(&data_dir, &bridge)?);
 

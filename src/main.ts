@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, inTauri, isDueNow, settingsApi, skinsApi, windowApi, type Task } from "./api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { addonsApi, api, inTauri, isDueNow, settingsApi, skinsApi, windowApi, type Task } from "./api";
 import { play } from "./sound";
 import { getLang, syncLanguage, t } from "./i18n";
 import { CAT_EVENTS, cachedSkin, createCat, isBuiltIn, type CatEventName, type CatHooks, type CatView } from "./cat";
@@ -18,7 +19,7 @@ window.addEventListener("error", (e) => log(`JS error: ${e.message} @ ${e.filena
 window.addEventListener("unhandledrejection", (e) => log(`Unhandled: ${e.reason}`));
 
 // ---------- Con mèo ----------
-// Kiểu mèo: "mie" (vẽ tay, mặc định), "classic" (Lottie) hoặc id một skin plugin trong thư mục cats.
+// Kiểu mèo: "mie" (vẽ tay, mặc định), "classic" (Lottie) hoặc id một skin addon trong thư mục addons.
 // Đổi kiểu (launcher → bấm logo) → cửa sổ tải lại.
 const skinId = cachedSkin();
 const hooks: CatHooks = {
@@ -331,4 +332,20 @@ const syncSkin = (skin: string | undefined) => {
 };
 settingsApi.get().then((x) => syncSkin(x.catSkin)).catch(() => {});
 settingsApi.onChanged((x) => syncSkin(x.catSkin));
+
+// Skin addon đang dùng bị sửa (chế độ dev), tắt, gỡ hay cài lại → tải lại cửa sổ.
+if (!isBuiltIn(skinId)) {
+  void addonsApi.onChanged((e) => {
+    if (e.ids.length === 0 || e.ids.includes(skinId)) location.reload();
+  });
+}
+
+// Thả file .zip lên con mèo → mở trang Addons với hộp xác nhận cài.
+if (inTauri) {
+  void getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type !== "drop") return;
+    const zip = e.payload.paths.find((p) => p.toLowerCase().endsWith(".zip"));
+    if (zip) addonsApi.dropZip(zip).catch((err) => log(`drop zip: ${err}`));
+  });
+}
 say(t("greet"), 4000);

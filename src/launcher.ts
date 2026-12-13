@@ -25,10 +25,12 @@ import * as todoView from "./views/todo";
 import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
-import * as catsView from "./views/cats";
+import * as addonsView from "./views/addons";
+import { addonsApi } from "./api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 
-type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "cats";
-const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, cats: catsView };
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView };
 
 // ---------- Trạng thái ----------
 let tasks: Task[] = [];
@@ -65,7 +67,7 @@ function renderStatus() {
 // ---------- Điều hướng ----------
 function showView(v: View) {
   currentView = v;
-  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "cats"]) {
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav]")) {
@@ -104,8 +106,11 @@ for (const b of document.querySelectorAll<HTMLButtonElement>(".rail-btn[data-nav
   });
 }
 $("#mode-clear").addEventListener("click", () => setMode("all"));
-// Bấm logo con mèo: mở màn chọn mèo / skin.
-$("#logo-btn").addEventListener("click", () => showView("cats"));
+// Bấm logo con mèo: mở trang Addon ở tab chọn mèo.
+$("#logo-btn").addEventListener("click", () => {
+  addonsView.selectTab("skin");
+  showView("addons");
+});
 
 // Sidebar mở rộng / thu gọn (nhớ trong máy)
 const rail = $("#rail");
@@ -854,6 +859,9 @@ windowApi.onLauncherShown((view: LauncherView) => {
     qInput.select();
   } else if (view === "previous") {
     showView(currentView);
+  } else if (view === "cats") {
+    addonsView.selectTab("skin");
+    showView("addons");
   } else {
     showView(view);
   }
@@ -882,3 +890,37 @@ chatApi.info().then((i) => {
 sendBtn.innerHTML = ICON.send;
 refresh();
 showView("search");
+
+// ---------- Addon: theme, cài từ zip ----------
+const themeStyle = h("style", { id: "theme-vars" });
+document.head.append(themeStyle);
+let themeId: string | null = null;
+const applyTheme = () =>
+  addonsApi
+    .themeCss()
+    .then((css) => (themeStyle.textContent = css))
+    .catch(() => {});
+applyTheme();
+settingsApi.onChanged((s) => {
+  if (s.theme !== themeId) {
+    themeId = s.theme;
+    applyTheme();
+  }
+});
+void addonsApi.onChanged(() => applyTheme());
+// Thả file .zip lên con mèo → cửa sổ mèo nhờ Rust mở launcher và gửi bản xem trước sang đây.
+void addonsApi.onInstallRequest((e) => {
+  if (e.preview) addonsView.showInstall(e.preview);
+  else if (e.error) addonsView.showInstallError(e.error);
+});
+// Thả file .zip vào launcher.
+if ("__TAURI_INTERNALS__" in window) {
+  void getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type !== "drop") return;
+    const zip = e.payload.paths.find((p) => p.toLowerCase().endsWith(".zip"));
+    if (!zip) return;
+    addonsView.selectTab("skin");
+    showView("addons");
+    addonsView.installFromPath(zip);
+  });
+}

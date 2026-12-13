@@ -1,5 +1,5 @@
 // Cat skins: "mie" (hand-drawn, default), "classic" (original Lottie animation), or the id of a plugin
-// skin installed in %APPDATA%\com.miecat.app\cats\<id>\ (see docs/cat-skins.md).
+// skin installed in %APPDATA%\com.miecat.app\addons\<id>\ (see docs/addons.md).
 import { createDrawnCat, type CatHooks, type CatView } from "./cat";
 import { createClassicCat } from "./classic";
 import { createPluginCat, type SkinInfo } from "./plugin";

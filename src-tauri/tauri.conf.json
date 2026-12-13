@@ -52,7 +52,7 @@
         "default-src": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data:",
+        "img-src": "'self' data: http://miecat.localhost miecat:",
         "media-src": "'self'",
         "font-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost",

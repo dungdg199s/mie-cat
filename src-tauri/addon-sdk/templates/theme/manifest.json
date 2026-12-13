@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 2,
+  "type": "theme",
+  "id": "__ID__",
+  "name": "__NAME__",
+  "version": "0.1.0",
+  "author": "",
+  "description": { "en": "My color theme", "vi": "Bộ màu của tôi" },
+  "entry": "theme.css"
+}
