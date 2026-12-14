@@ -643,6 +643,9 @@ export const pagesApi = {
     inTauri ? listen<{ id: string; open: boolean }>("page-window", (e) => fn(e.payload)) : off(() => {}),
   onChanged: (fn: (c: PageChange[]) => void): Promise<() => void> =>
     inTauri ? listen<PageChange[]>("pages-changed", (e) => fn(e.payload)) : off(() => {}),
+  /** Mie asked to reload page `id` (reload_page). */
+  onReload: (fn: (e: { id: string }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string }>("page-reload", (e) => fn(e.payload)) : off(() => {}),
   /** page.send from a page window (its chat is the launcher's). */
   onSend: (fn: (e: { info: PageInfo; text: string; data: Json }) => void): Promise<() => void> =>
     inTauri ? listen<{ info: PageInfo; text: string; data: Json }>("page-send", (e) => fn(e.payload)) : off(() => {}),

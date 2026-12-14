@@ -655,6 +655,10 @@ function toolCard(b: ToolBlock): HTMLElement {
     else if (name === "create_schedule" && typeof r.scheduleId === "number") action = undo(() => jobsApi.remove(r.scheduleId as number));
     else if (name === "open_url" && typeof b.input.url === "string") action = { label: t("reopen"), run: () => doTool("open_url", { url: b.input.url }) };
     else if (name === "open_in_vscode" && typeof b.input.path === "string") action = { label: t("reopen"), run: () => doTool("open_in_vscode", { path: b.input.path }) };
+    else if ((name === "create_page" || name === "open_page") && typeof r.id === "string") {
+      const id = r.id;
+      action = { label: t("reopen"), run: () => void pagesApi.open(id).catch((e) => toast(String(e))) };
+    }
   }
   if (action) card.append(h("button.link", { type: "button", onclick: action.run }, action.label));
   // File kết quả (Excel, Word, file Mie ghi vào outputs\): mở file / mở thư mục.

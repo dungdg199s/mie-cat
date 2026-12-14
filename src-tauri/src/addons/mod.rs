@@ -1109,7 +1109,7 @@ fn slug(name: &str) -> String {
 }
 
 /// Bỏ dấu tiếng Việt cơ bản để làm id.
-fn fold_ascii(s: &str) -> String {
+pub(crate) fn fold_ascii(s: &str) -> String {
     const MAP: [(&str, char); 7] = [
         ("àáạảãâầấậẩẫăằắặẳẵ", 'a'),
         ("èéẹẻẽêềếệểễ", 'e'),

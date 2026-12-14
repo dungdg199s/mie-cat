@@ -124,6 +124,8 @@ export function mountPage(box: HTMLElement, info: PageInfo, opts: PageHostOpts):
     else load();
   });
 
+  const unReload = pagesApi.onReload((e) => e.id === id && load());
+
   box.replaceChildren(veil);
   load();
 
@@ -138,6 +140,7 @@ export function mountPage(box: HTMLElement, info: PageInfo, opts: PageHostOpts):
       window.removeEventListener("message", onMessage);
       stopTheme();
       void unChanged.then((f) => f());
+      void unReload.then((f) => f());
       frame?.remove();
       frame = null;
     },

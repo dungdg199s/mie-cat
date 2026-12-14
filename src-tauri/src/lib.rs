@@ -10,6 +10,7 @@ mod inbox;
 mod mcp;
 mod memory;
 mod office;
+mod page_tools;
 mod pages;
 mod permissions;
 mod public_mcp;

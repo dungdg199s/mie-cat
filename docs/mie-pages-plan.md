@@ -155,8 +155,9 @@ tạo; template mới hơn không đổi trang cũ.
 1. ✅ **Hạ tầng trang**: thư mục `pages\`, giao thức `/pages/` + CSP, SDK trang (`data`, `onData`, `state`, `ready`,
    `send`), host trang dùng chung cho thẻ chat và cửa sổ, thẻ trang trong chat (phóng to, tách cửa sổ, mở thư
    mục), watcher tải lại. Thử bằng một trang viết tay.
-2. **Tool cho Mie**: `create_page` (chỉ template / file có sẵn), `open_page`, `update_page`, `reload_page`,
-   `read_page_state`, `list_pages`; `page.send` thành tin nhắn; prompt 4 ngôn ngữ; công tắc trong Cài đặt.
+2. ✅ **Tool cho Mie**: `create_page` (Mie viết sẵn `html`), `open_page`, `update_page`, `reload_page`,
+   `read_page_state`, `list_pages`; `page.send` thành tin nhắn; prompt 4 ngôn ngữ. Công tắc trong Cài đặt dời sang
+   giai đoạn 4 (cùng mục chọn model nhẹ). Tool trang mặc định tắt với MCP công khai.
 3. **Template**: `table`, `chart`, `board` + `list_templates` + thư viện biểu đồ; test schema và hiển thị theme
    sáng / tối.
 4. **Model nhẹ**: `create_page` với `brief`, tiến trình Haiku, kiểm tra đầu ra, giới hạn thời gian, báo lỗi về Mie;

@@ -315,7 +315,8 @@ pub fn changes_of(root: &Path, paths: &[PathBuf]) -> Vec<PageChange> {
             continue;
         }
         let file = parts[1..].join("/").to_lowercase();
-        if file == "state.json" || file.ends_with(".tmp") {
+        // state.json do host ghi; page.json chỉ là tên / ngày (không cần tải lại trang).
+        if file == "state.json" || file == "page.json" || file.ends_with(".tmp") {
             continue;
         }
         let data = file == "data.json";
@@ -399,6 +400,7 @@ mod tests {
             &[
                 p(r"a\data.json"),
                 p(r"b\state.json"),
+                p(r"b\page.json"),
                 p(r"c\index.html"),
                 p(r"c\data.json"),
                 p("README.md"),

@@ -21,6 +21,7 @@ pub fn definitions() -> Value {
     if let Value::Array(items) = &mut list {
         items.extend(crate::addon_tools::definitions());
         items.extend(crate::office::definitions());
+        items.extend(crate::page_tools::definitions());
     }
     list
 }
@@ -255,6 +256,9 @@ pub fn run(app: &AppHandle, name: &str, args: &Value, by: &str) -> Result<Value,
         return result;
     }
     if let Some(result) = crate::office::run(app, name, args, by) {
+        return result;
+    }
+    if let Some(result) = crate::page_tools::run(app, name, args, by) {
         return result;
     }
     match name {
