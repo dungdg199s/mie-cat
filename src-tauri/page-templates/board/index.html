@@ -1,0 +1,205 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Mie page template "board": kanban columns, drag cards, add / edit / delete / tick, send progress to Mie. -->
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .bar h2 { margin: 0; font-size: 14px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cols { flex: 1; display: flex; gap: 8px; padding: 8px 10px; overflow: auto; align-items: stretch; }
+  .col { flex: 0 0 172px; display: flex; flex-direction: column; background: var(--side); border: 1px solid var(--line); border-radius: var(--radius); min-height: 0; }
+  .col h3 { margin: 0; padding: 7px 10px 4px; font-size: 12.5px; display: flex; gap: 6px; }
+  .col h3 .n { color: var(--muted); font-weight: 400; }
+  .list { flex: 1; overflow-y: auto; padding: 4px 6px; display: flex; flex-direction: column; gap: 5px; min-height: 30px; }
+  .col.over { border-color: var(--accent); }
+  .card { display: flex; gap: 6px; align-items: flex-start; padding: 6px 7px; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; cursor: grab; touch-action: none; user-select: none; }
+  .card.done .tt { text-decoration: line-through; color: var(--muted); }
+  .card input[type=checkbox] { margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .card .tt { flex: 1; word-break: break-word; line-height: 1.3; }
+  .card .note { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .card .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; visibility: hidden; font: inherit; }
+  .card:hover .x { visibility: visible; }
+  .card .x:hover { color: var(--err); }
+  .card.ghost { opacity: 0.35; }
+  .drag { position: fixed; pointer-events: none; z-index: 10; box-shadow: 0 6px 18px rgba(0,0,0,.2); transform: rotate(2deg); cursor: grabbing; }
+  .slot { height: 4px; border-radius: 2px; background: var(--accent); }
+  .addc { margin: 4px 6px 6px; border: 1px dashed var(--line2); background: none; color: var(--muted); border-radius: 8px; padding: 4px; cursor: pointer; font: inherit; }
+  .addc:hover { color: var(--accent); border-color: var(--accent); }
+  .card input.edit, .addin { width: 100%; font: inherit; padding: 3px 5px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  .addin { margin: 4px 6px 6px; width: auto; }
+</style>
+</head>
+<body>
+<div class="bar"><h2 id="title"></h2><span class="muted" id="sum"></span><button class="mie-btn small primary" id="send"></button></div>
+<div class="cols" id="cols"></div>
+<script type="module">
+import { page } from "/__page-sdk.js";
+
+const T = {
+  en: { send: "Send progress", add: "+ Card", placeholder: "New card…", del: "Delete", todo: "To do", doing: "Doing", done: "Done", progress: "Progress of", sum: "{d}/{n} done" },
+  vi: { send: "Gửi tiến độ", add: "+ Thẻ", placeholder: "Thẻ mới…", del: "Xoá", todo: "Cần làm", doing: "Đang làm", done: "Xong", progress: "Tiến độ", sum: "{d}/{n} xong" },
+  zh: { send: "发送进度", add: "+ 卡片", placeholder: "新卡片…", del: "删除", todo: "待办", doing: "进行中", done: "完成", progress: "进度:", sum: "已完成 {d}/{n}" },
+  ja: { send: "進捗を送る", add: "+ カード", placeholder: "新しいカード…", del: "削除", todo: "未着手", doing: "進行中", done: "完了", progress: "進捗:", sum: "{d}/{n} 完了" },
+};
+const t = T[page.lang] ?? T.en;
+const $ = (id) => document.getElementById(id);
+const hash = (v) => { const s = JSON.stringify(v ?? null); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; };
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+let data, columns, cards;
+
+function load(d, saved) {
+  data = d && typeof d === "object" ? d : {};
+  columns = Array.isArray(data.columns) && data.columns.length
+    ? data.columns.map((c, i) => (typeof c === "string" ? { id: c, title: c } : { id: String(c.id ?? i), title: String(c.title ?? c.id ?? i) }))
+    : [{ id: "todo", title: t.todo }, { id: "doing", title: t.doing }, { id: "done", title: t.done }];
+  const raw = Array.isArray(data.cards) ? data.cards : [];
+  const ok = saved && saved.base === hash(data);
+  cards = (ok ? saved.cards : raw).map((c) => ({
+    id: String(c.id ?? uid()), title: String(c.title ?? ""), note: c.note ? String(c.note) : "",
+    column: columns.some((x) => x.id === String(c.column)) ? String(c.column) : columns[0].id, done: !!c.done,
+  }));
+}
+
+const save = () => page.state.set({ base: hash(data), cards });
+const lastCol = () => columns[columns.length - 1].id;
+const isDone = (c) => c.done || (columns.length > 1 && c.column === lastCol());
+
+function draw() {
+  $("title").textContent = data.title ?? page.title;
+  $("sum").textContent = t.sum.replace("{d}", cards.filter(isDone).length).replace("{n}", cards.length);
+  $("cols").replaceChildren(...columns.map((col) => {
+    const el = document.createElement("div");
+    el.className = "col";
+    el.dataset.col = col.id;
+    const mine = cards.filter((c) => c.column === col.id);
+    el.innerHTML = `<h3><span></span><span class="n">${mine.length}</span></h3><div class="list"></div>`;
+    el.querySelector("h3 span").textContent = col.title;
+    const list = el.querySelector(".list");
+    for (const c of mine) list.append(cardEl(c));
+    const add = document.createElement("button");
+    add.className = "addc";
+    add.textContent = t.add;
+    add.onclick = () => addCard(el, col.id, add);
+    el.append(add);
+    return el;
+  }));
+}
+
+function cardEl(c) {
+  const el = document.createElement("div");
+  el.className = `card${isDone(c) ? " done" : ""}`;
+  el.dataset.id = c.id;
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = isDone(c);
+  cb.onchange = () => {
+    c.done = cb.checked;
+    if (!cb.checked && columns.length > 1 && c.column === lastCol()) c.column = columns[0].id;
+    save(); draw();
+  };
+  const tt = document.createElement("span");
+  tt.className = "tt";
+  tt.textContent = c.title;
+  if (c.note) { const n = document.createElement("span"); n.className = "note"; n.textContent = c.note; tt.append(n); }
+  tt.ondblclick = () => editCard(el, c, tt);
+  const x = document.createElement("button");
+  x.className = "x"; x.textContent = "✕"; x.title = t.del;
+  x.onclick = () => { cards = cards.filter((k) => k !== c); save(); draw(); };
+  el.append(cb, tt, x);
+  el.addEventListener("pointerdown", (e) => startDrag(e, el, c));
+  return el;
+}
+
+function inlineInput(cls, value, onDone) {
+  const input = document.createElement("input");
+  input.className = cls;
+  input.value = value;
+  let done = false;
+  const finish = (keep) => { if (done) return; done = true; onDone(keep ? input.value.trim() : null); };
+  input.onkeydown = (e) => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); e.stopPropagation(); };
+  input.onblur = () => finish(true);
+  input.onpointerdown = (e) => e.stopPropagation();
+  return input;
+}
+
+function editCard(el, c, tt) {
+  const input = inlineInput("edit", c.title, (v) => { if (v) { c.title = v; save(); } draw(); });
+  tt.replaceWith(input);
+  input.focus(); input.select();
+}
+
+function addCard(colEl, colId, btn) {
+  const input = inlineInput("addin", "", (v) => {
+    if (v) { cards.push({ id: uid(), title: v, note: "", column: colId, done: false }); save(); }
+    draw();
+    if (v) colEl = document.querySelector(`.col[data-col="${CSS.escape(colId)}"]`), colEl?.querySelector(".addc")?.click();
+  });
+  input.placeholder = t.placeholder;
+  btn.replaceWith(input);
+  input.focus();
+}
+
+// Drag a card with Pointer Events: a floating copy follows the pointer, a bar shows where it lands.
+function startDrag(e, el, c) {
+  if (e.button !== 0 || e.target.closest("input, button")) return;
+  const r = el.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  let moved = false, float = null, target = null;
+  const slot = document.createElement("div");
+  slot.className = "slot";
+  const move = (ev) => {
+    if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+    if (!moved) {
+      moved = true;
+      float = el.cloneNode(true);
+      float.classList.add("drag");
+      float.style.width = `${r.width}px`;
+      document.body.append(float);
+      el.classList.add("ghost");
+    }
+    float.style.left = `${ev.clientX - dx}px`;
+    float.style.top = `${ev.clientY - dy}px`;
+    const col = document.elementsFromPoint(ev.clientX, ev.clientY).map((n) => n.closest?.(".col")).find(Boolean);
+    document.querySelectorAll(".col.over").forEach((n) => n !== col && n.classList.remove("over"));
+    if (!col) { slot.remove(); target = null; return; }
+    col.classList.add("over");
+    const list = col.querySelector(".list");
+    const others = [...list.querySelectorAll(".card")].filter((n) => n !== el);
+    const before = others.find((n) => { const b = n.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+    list.insertBefore(slot, before ?? null);
+    target = { col: col.dataset.col, before: before?.dataset.id ?? null };
+  };
+  const up = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    removeEventListener("pointercancel", up);
+    float?.remove(); slot.remove();
+    if (!moved || !target) return draw();
+    cards = cards.filter((k) => k !== c);
+    c.column = target.col;
+    if (columns.length > 1) c.done = c.column === lastCol();
+    const i = target.before ? cards.findIndex((k) => k.id === target.before) : -1;
+    if (i < 0) cards.push(c); else cards.splice(i, 0, c);
+    save(); draw();
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", up);
+}
+
+$("send").textContent = t.send;
+$("send").onclick = () => {
+  const by = Object.fromEntries(columns.map((col) => [col.title, cards.filter((c) => c.column === col.id).map((c) => c.title + (c.done ? " ✓" : ""))]));
+  page.send(`${t.progress} ${data.title ?? page.title}: ${$("sum").textContent}`, { columns: by });
+};
+
+load(page.data, await page.state.get());
+draw();
+page.onData((d) => { load(d, null); save(); draw(); });
+page.ready();
+</script>
+</body>
+</html>

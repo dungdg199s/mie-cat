@@ -158,7 +158,7 @@ tạo; template mới hơn không đổi trang cũ.
 2. ✅ **Tool cho Mie**: `create_page` (Mie viết sẵn `html`), `open_page`, `update_page`, `reload_page`,
    `read_page_state`, `list_pages`; `page.send` thành tin nhắn; prompt 4 ngôn ngữ. Công tắc trong Cài đặt dời sang
    giai đoạn 4 (cùng mục chọn model nhẹ). Tool trang mặc định tắt với MCP công khai.
-3. **Template**: `table`, `chart`, `board` + `list_templates` + thư viện biểu đồ; test schema và hiển thị theme
+3. ✅ **Template**: `table`, `chart`, `board` + `list_templates` + thư viện biểu đồ; test schema và hiển thị theme
    sáng / tối.
 4. **Model nhẹ**: `create_page` với `brief`, tiến trình Haiku, kiểm tra đầu ra, giới hạn thời gian, báo lỗi về Mie;
    lựa chọn model trong Cài đặt.
@@ -210,7 +210,7 @@ Những điểm giai đoạn 0 chưa kiểm được bằng công cụ, phải t
 - [ ] Thẻ rộng tối đa ~560 px trông ổn ở launcher nhỏ và lớn; phóng to (cả khung chat) và cửa sổ riêng vẽ lại
       đúng kích thước.
 - [x] Trang tải lại (Mie sửa file, watcher) giữ được trạng thái qua `state.json`; sửa `data.json` thì đẩy dữ liệu, không tải lại (giai đoạn 1).
-- [ ] Theme sáng / tối / theme addon: trang đổi màu theo khi người dùng đổi theme lúc trang đang mở.
+- [x] Theme sáng / tối / theme addon: trang đổi màu theo khi người dùng đổi theme lúc trang đang mở (giai đoạn 3: template chart vẽ lại qua `page.onTheme`).
 - [ ] Host không trả `init` (lỗi) → thẻ hiện lỗi thay vì trắng mãi; trang không gọi `ready()` trong 10 giây →
       thẻ báo lỗi.
 - [x] Hai bản cùng một trang (thẻ cũ + thẻ mới, hoặc thẻ + cửa sổ) không cùng chạy (giai đoạn 1).

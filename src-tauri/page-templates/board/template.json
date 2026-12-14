@@ -1,0 +1,93 @@
+{
+  "name": "board",
+  "description": "Kanban board: columns of cards; the user drags cards between columns, adds / renames (double-click) / deletes cards, ticks them done, and can \"Send progress\" to Mie. The last column counts as done. Good for plans, to-do lists by stage, trip prep, study plans.",
+  "schema": {
+    "type": "object",
+    "required": [
+      "cards"
+    ],
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Default: To do / Doing / Done in the user's language"
+      },
+      "cards": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "column": {
+              "type": "string",
+              "description": "Column id (default: the first)"
+            },
+            "note": {
+              "type": "string"
+            },
+            "done": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  },
+  "example": {
+    "title": "Chuẩn bị đi Đà Lạt",
+    "columns": [
+      {
+        "id": "todo",
+        "title": "Cần làm"
+      },
+      {
+        "id": "doing",
+        "title": "Đang làm"
+      },
+      {
+        "id": "done",
+        "title": "Xong"
+      }
+    ],
+    "cards": [
+      {
+        "title": "Đặt phòng",
+        "column": "done"
+      },
+      {
+        "title": "Mua vé xe",
+        "column": "doing"
+      },
+      {
+        "title": "Soạn đồ",
+        "column": "todo",
+        "note": "áo ấm"
+      }
+    ]
+  }
+}

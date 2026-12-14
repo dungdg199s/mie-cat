@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri, pagesApi, type Json, type PageInfo } from "./api";
 import { ADDON_ORIGIN, currentTheme, forwardChanges, serveRpc, type Rpc } from "./addon-host";
-import { t } from "./i18n";
+import { getLang, t } from "./i18n";
 
 const READY_TIMEOUT_MS = 10000;
 const SEND_GAP_MS = 2000;
@@ -77,7 +77,7 @@ export function mountPage(box: HTMLElement, info: PageInfo, opts: PageHostOpts):
     switch (rpc.method) {
       case "init": {
         const [data, theme] = await Promise.all([pagesApi.data(id).catch(() => null), currentTheme()]);
-        return { data, theme, title: info.title };
+        return { data, theme, title: info.title, lang: getLang() };
       }
       case "state.get":
         return pagesApi.stateGet(id);

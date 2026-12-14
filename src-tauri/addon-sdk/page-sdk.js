@@ -5,6 +5,7 @@
 const pending = new Map();
 let seq = 0;
 const dataFns = [];
+const themeFns = [];
 const post = (m) => parent.postMessage({ mie: 1, ...m }, "*");
 const call = (method, params = {}) =>
   new Promise((ok, fail) => {
@@ -39,7 +40,16 @@ addEventListener("message", (e) => {
         report(err);
       }
     }
-  } else if (m.type === "theme") applyTheme(m.theme);
+  } else if (m.type === "theme") {
+    applyTheme(m.theme);
+    for (const f of themeFns) {
+      try {
+        f();
+      } catch (err) {
+        report(err);
+      }
+    }
+  }
 });
 addEventListener("error", (e) => report(e.error || e.message));
 addEventListener("unhandledrejection", (e) => report(e.reason));
@@ -58,6 +68,12 @@ export const page = {
   data: init.data ?? null,
   /** Page title (page.json). */
   title: init.title ?? "",
+  /** Mie's language: "en", "vi", "zh" or "ja". */
+  lang: init.lang ?? "en",
+  /** Mie's colors changed (the CSS variables are already updated): redraw what reads them. */
+  onTheme(fn) {
+    themeFns.push(fn);
+  },
   /** Mie pushed new data (the page is not reloaded). */
   onData(fn) {
     dataFns.push(fn);

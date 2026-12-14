@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter};
 
 use crate::addons::data::write_atomic;
+use crate::page_templates;
 use crate::pages::{self, PageInfo};
 use crate::{history, tr};
 
@@ -25,16 +26,22 @@ pub fn definitions() -> Vec<Value> {
         json!({ "description": "Any JSON the page reads as page.data (saved as data.json)" });
     vec![
         json!({
+          "name": "list_templates",
+          "description": "Ready-made page templates (table, chart, board): what each does, the JSON schema of its `data`, and an example. A template is the fastest way to make a page: you only write the data.",
+          "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
           "name": "create_page",
-          "description": "Create an interactive page (a small one-file HTML app: calculator, tracker, quiz, form, chart...) and show it as a card in the chat. The page runs sandboxed (no network) and uses the page SDK: `import { page } from \"/__page-sdk.js\"` → page.data, page.onData(fn), await page.state.get(), page.state.set(obj), page.send(text, data), page.ready(). Returns the id and folder; the files are yours to edit later with Read / Write / Edit (the open card reloads by itself).",
+          "description": "Create an interactive page and show it as a card in the chat. Prefer a `template` (see list_templates) with its `data`; when none fits, give the whole one-file `html` instead. A custom page runs sandboxed (no network) and uses the page SDK: `import { page } from \"/__page-sdk.js\"` → page.data, page.onData(fn), await page.state.get(), page.state.set(obj), page.send(text, data), page.ready(). Returns the id and folder; the files are yours to edit later with Read / Write / Edit (the open card reloads by itself).",
           "inputSchema": {
             "type": "object",
             "properties": {
               "title": { "type": "string", "description": "Short page title shown on the card, in the user's language" },
-              "html": { "type": "string", "description": "The whole index.html (inline <style> and <script type=\"module\">)" },
+              "template": { "type": "string", "enum": page_templates::names(), "description": "Use this template (then `data` is required and must match its schema)" },
+              "html": { "type": "string", "description": "Without a template: the whole index.html (inline <style> and <script type=\"module\">)" },
               "data": data
             },
-            "required": ["title", "html"]
+            "required": ["title"]
           }
         }),
         json!({
@@ -68,6 +75,7 @@ pub fn definitions() -> Vec<Value> {
 /// Chạy tool trang. `None` = không phải tool của module này.
 pub fn run(app: &AppHandle, name: &str, args: &Value, by: &str) -> Option<Result<Value, String>> {
     let result = match name {
+        "list_templates" => Ok(templates()),
         "create_page" => create(app, args, by),
         "open_page" => open(app, args, by),
         "update_page" => update(app, args, by),
@@ -153,17 +161,38 @@ fn create(app: &AppHandle, args: &Value, by: &str) -> Result<Value, String> {
         .chars()
         .take(80)
         .collect();
-    let html = args.get("html").and_then(Value::as_str).unwrap_or("");
-    if html.trim().is_empty() {
-        return Err("missing \"html\" (the whole index.html)".into());
-    }
-    if html.len() > HTML_MAX {
-        return Err(format!("html is too big (max {} KB)", HTML_MAX / 1024));
-    }
-    if !html.contains("page.ready") {
-        return Err("the page must call page.ready() once it has drawn itself (import { page } from \"/__page-sdk.js\")".into());
-    }
     let data = args.get("data").filter(|v| !v.is_null());
+    let template = args
+        .get("template")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let html = match template {
+        Some(name) => {
+            let t = page_templates::get(name).ok_or_else(|| {
+                format!(
+                    "unknown template \"{name}\" (have: {})",
+                    page_templates::names().join(", ")
+                )
+            })?;
+            let d = data.ok_or("a template needs `data` (see list_templates for its schema)")?;
+            page_templates::validate(&t.schema(), d, "data")?;
+            t.html
+        }
+        None => {
+            let html = args.get("html").and_then(Value::as_str).unwrap_or("");
+            if html.trim().is_empty() {
+                return Err("give a `template` (see list_templates) or the whole `html`".into());
+            }
+            if html.len() > HTML_MAX {
+                return Err(format!("html is too big (max {} KB)", HTML_MAX / 1024));
+            }
+            if !html.contains("page.ready") {
+                return Err("the page must call page.ready() once it has drawn itself (import { page } from \"/__page-sdk.js\")".into());
+            }
+            html
+        }
+    };
     let data_bytes = data.map(|d| json_bytes(d, DATA_MAX, "data")).transpose()?;
 
     let root = pages::pages_dir(app).ok_or("Mie's working folder is not ready")?;
@@ -172,7 +201,10 @@ fn create(app: &AppHandle, args: &Value, by: &str) -> Result<Value, String> {
     let dir = root.join(&id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let at = now();
-    let meta = json!({ "title": title, "created": at, "modified": at });
+    let mut meta = json!({ "title": title, "created": at, "modified": at });
+    if let Some(name) = template {
+        meta["template"] = json!(name);
+    }
     let write = || -> std::io::Result<()> {
         write_atomic(&dir.join("page.json"), &serde_json::to_vec_pretty(&meta)?)?;
         if let Some(b) = &data_bytes {
@@ -204,6 +236,14 @@ fn update(app: &AppHandle, args: &Value, by: &str) -> Result<Value, String> {
     let id = id_arg(args)?;
     let dir = pages::page_dir(app, id)?;
     let data = args.get("data").ok_or("missing \"data\"")?;
+    // Trang làm từ template: dữ liệu mới cũng phải hợp schema (không thì trang vẽ sai).
+    if let Some(t) = pages::info(app, id)?
+        .template
+        .as_deref()
+        .and_then(page_templates::get)
+    {
+        page_templates::validate(&t.schema(), data, "data")?;
+    }
     let bytes = json_bytes(data, DATA_MAX, "data")?;
     write_atomic(&dir.join("data.json"), &bytes).map_err(|e| e.to_string())?;
     set_modified(&dir);
@@ -253,6 +293,12 @@ fn read_state(app: &AppHandle, args: &Value) -> Result<Value, String> {
         "stateText": &text[..cut],
         "truncated": format!("state.json is {} KB; only the first 64 KB is shown (read the file for the rest)", text.len() / 1024),
     }))
+}
+
+fn templates() -> Value {
+    let summary =
+        tr!(en: "Page templates", vi: "Các mẫu trang", zh: "页面模板", ja: "ページのテンプレート");
+    json!({ "summary": summary, "templates": page_templates::list() })
 }
 
 fn list(app: &AppHandle) -> Value {

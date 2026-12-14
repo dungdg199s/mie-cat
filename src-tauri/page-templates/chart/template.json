@@ -1,0 +1,126 @@
+{
+  "name": "chart",
+  "description": "Charts (bar, line or pie; the user can switch type), one or several stacked. Clicking a bar / point picks it and offers \"Ask Mie\" about it. Good for spending, trends, shares, comparisons over time.",
+  "schema": {
+    "type": "object",
+    "required": [
+      "charts"
+    ],
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "unit": {
+        "type": "string",
+        "description": "Unit shown after values, e.g. \"triệu đ\""
+      },
+      "charts": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": [
+            "labels",
+            "series"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "bar",
+                "line",
+                "pie"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "unit": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "X axis / pie slices"
+            },
+            "series": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "One value per label"
+                  }
+                }
+              },
+              "description": "Pie shows only the first series"
+            }
+          }
+        }
+      }
+    }
+  },
+  "example": {
+    "title": "Chi tiêu quý 4",
+    "unit": "triệu đ",
+    "charts": [
+      {
+        "type": "bar",
+        "labels": [
+          "Th10",
+          "Th11",
+          "Th12"
+        ],
+        "series": [
+          {
+            "name": "Ăn uống",
+            "values": [
+              5,
+              6.3,
+              4.1
+            ]
+          },
+          {
+            "name": "Đi lại",
+            "values": [
+              0.9,
+              1.4,
+              1.1
+            ]
+          }
+        ]
+      },
+      {
+        "type": "pie",
+        "title": "Tháng 12",
+        "labels": [
+          "Ăn uống",
+          "Đi lại",
+          "Nhà"
+        ],
+        "series": [
+          {
+            "values": [
+              4.1,
+              1.1,
+              6.2
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

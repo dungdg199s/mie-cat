@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Mie page template "chart": bar / line / pie charts (Chart.js), switch type, pick a point, ask Mie. -->
+<script src="/__lib/chart.umd.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { overflow: auto; }
+  .head { display: flex; gap: 6px; align-items: center; padding: 8px 10px 0; }
+  .head h2 { margin: 0; font-size: 14px; flex: 1; }
+  .chart { padding: 6px 10px 10px; border-bottom: 1px solid var(--line); }
+  .chart:last-child { border-bottom: 0; }
+  .ctl { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+  .ctl h3 { margin: 0; font-size: 13px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctl .mie-btn { min-height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .ctl .mie-btn.on { border-color: var(--accent); color: var(--accent); }
+  .box { position: relative; height: 220px; }
+  .pick { display: flex; gap: 8px; align-items: center; margin-top: 6px; min-height: 28px; }
+  .pick span { flex: 1; }
+</style>
+</head>
+<body>
+<div class="head"><h2 id="title"></h2></div>
+<div id="charts"></div>
+<script type="module">
+import { page } from "/__page-sdk.js";
+
+const T = {
+  en: { bar: "Bars", line: "Line", pie: "Pie", ask: "Ask Mie", pick: "Click a bar or point to pick it.", about: "About" },
+  vi: { bar: "Cột", line: "Đường", pie: "Tròn", ask: "Hỏi Mie", pick: "Bấm vào cột hoặc điểm để chọn.", about: "Về" },
+  zh: { bar: "柱状", line: "折线", pie: "饼图", ask: "问 Mie", pick: "点击柱子或数据点来选择。", about: "关于" },
+  ja: { bar: "棒", line: "折れ線", pie: "円", ask: "Mie に聞く", pick: "棒や点をクリックして選びます。", about: "について" },
+};
+const t = T[page.lang] ?? T.en;
+const TYPES = ["bar", "line", "pie"];
+const hash = (v) => { const s = JSON.stringify(v ?? null); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; };
+
+let data, specs, types = {}, live = [];
+
+function normalize(d) {
+  data = d && typeof d === "object" ? d : {};
+  const list = Array.isArray(data.charts) ? data.charts : [data];
+  specs = list.filter((c) => c && Array.isArray(c.labels)).map((c) => ({
+    type: TYPES.includes(c.type) ? c.type : "bar",
+    title: c.title ?? "",
+    unit: c.unit ?? data.unit ?? "",
+    labels: c.labels.map(String),
+    series: (Array.isArray(c.series) ? c.series : c.values ? [{ name: c.title ?? "", values: c.values }] : [])
+      .map((s) => ({ name: String(s.name ?? ""), values: (s.values ?? []).map((v) => (typeof v === "number" ? v : Number(v) || 0)) })),
+  }));
+}
+
+function palette() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (k, d) => css.getPropertyValue(k).trim() || d;
+  return { accent: v("--accent", "#b4561c"), fg: v("--fg", "#2b2622"), muted: v("--muted", "#6f655c"), line: v("--line", "#eadfd2"), bg: v("--bg", "#fff") };
+}
+const HUES = ["#4e79a7", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f", "#ff9da7"];
+const colorAt = (p, i) => (i === 0 ? p.accent : HUES[(i - 1) % HUES.length]);
+
+const save = () => page.state.set({ base: hash(data), types });
+const num = (v, unit) => `${v.toLocaleString(page.lang)}${unit ? ` ${unit}` : ""}`;
+
+function draw() {
+  for (const c of live) c.destroy();
+  live = [];
+  document.getElementById("title").textContent = data.title ?? page.title;
+  const p = palette();
+  Chart.defaults.color = p.muted;
+  Chart.defaults.borderColor = p.line;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const root = document.getElementById("charts");
+  root.replaceChildren();
+  specs.forEach((s, k) => {
+    const type = types[k] ?? s.type;
+    const el = document.createElement("div");
+    el.className = "chart";
+    const ctl = document.createElement("div");
+    ctl.className = "ctl";
+    const h = document.createElement("h3");
+    h.textContent = specs.length > 1 || s.title !== (data.title ?? "") ? s.title : "";
+    ctl.append(h);
+    for (const ty of TYPES) {
+      const b = document.createElement("button");
+      b.className = `mie-btn small${ty === type ? " on" : ""}`;
+      b.textContent = t[ty];
+      b.onclick = () => { types[k] = ty; save(); draw(); };
+      ctl.append(b);
+    }
+    const box = document.createElement("div");
+    box.className = "box";
+    const canvas = document.createElement("canvas");
+    box.append(canvas);
+    const pick = document.createElement("div");
+    pick.className = "pick muted";
+    const info = document.createElement("span");
+    info.textContent = t.pick;
+    const ask = document.createElement("button");
+    ask.className = "mie-btn small primary";
+    ask.textContent = t.ask;
+    ask.hidden = true;
+    pick.append(info, ask);
+    el.append(ctl, box, pick);
+    root.append(el);
+
+    const pie = type === "pie";
+    const series = pie ? s.series.slice(0, 1) : s.series;
+    const chart = new Chart(canvas, {
+      type,
+      data: {
+        labels: s.labels,
+        datasets: series.map((x, i) => ({
+          label: x.name,
+          data: x.values,
+          backgroundColor: pie ? s.labels.map((_, j) => colorAt(p, j)) : colorAt(p, i),
+          borderColor: pie ? p.bg : colorAt(p, i),
+          borderWidth: pie ? 2 : type === "line" ? 2 : 0,
+          borderRadius: type === "bar" ? 4 : 0,
+          tension: 0.25,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        plugins: {
+          legend: { display: pie || series.length > 1, position: pie ? "right" : "top", labels: { boxWidth: 12 } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label ? `${c.dataset.label}: ` : ""}${num(c.parsed?.y ?? c.parsed, s.unit)}` } },
+        },
+        scales: pie ? {} : { y: { beginAtZero: true, ticks: { callback: (v) => Number(v).toLocaleString(page.lang) } } },
+        onClick: (_e, els) => {
+          const e = els[0];
+          if (!e) return;
+          const ds = series[e.datasetIndex];
+          const label = s.labels[e.index];
+          const value = ds.values[e.index];
+          info.textContent = `${label}${ds.name ? ` · ${ds.name}` : ""}: ${num(value, s.unit)}`;
+          info.classList.remove("muted");
+          ask.hidden = false;
+          ask.onclick = () =>
+            page.send(`${t.about} ${label}${ds.name ? ` (${ds.name})` : ""}: ${num(value, s.unit)} — ${s.title || data.title || page.title}`, {
+              chart: s.title || data.title || "", label, series: ds.name, value,
+              all: Object.fromEntries(series.map((x) => [x.name || "value", x.values[e.index]])),
+            });
+        },
+      },
+    });
+    live.push(chart);
+  });
+}
+
+normalize(page.data);
+const saved = await page.state.get();
+if (saved && saved.base === hash(data)) types = saved.types ?? {};
+draw();
+page.onData((d) => { normalize(d); types = {}; save(); draw(); });
+page.onTheme(draw);
+page.ready();
+</script>
+</body>
+</html>

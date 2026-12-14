@@ -1,0 +1,209 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Mie page template "table": sort, filter, edit cells, add / delete rows, send to Mie. -->
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .bar h2 { margin: 0; font-size: 14px; flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar .mie-input { min-height: 28px; padding: 3px 8px; width: 150px; }
+  .wrap { flex: 1; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--side); font-weight: 600; cursor: pointer; user-select: none; z-index: 1; }
+  th .arrow { color: var(--accent); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.cell { cursor: text; }
+  td.cell:hover { background: var(--hover); }
+  td input.edit { width: 100%; min-width: 60px; font: inherit; padding: 2px 4px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--fg); }
+  td.act { width: 1%; text-align: right; }
+  tr:hover td.act button { visibility: visible; }
+  td.act button { visibility: hidden; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font: inherit; }
+  td.act button:hover { color: var(--accent); }
+  td.act button.del:hover { color: var(--err); }
+  tfoot td { font-weight: 600; background: var(--side); position: sticky; bottom: 0; }
+  .empty { padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h2 id="title"></h2>
+  <input class="mie-input" id="filter" type="search">
+  <button class="mie-btn small" id="add"></button>
+  <button class="mie-btn small primary" id="send"></button>
+</div>
+<div class="wrap"><table><thead id="head"></thead><tbody id="body"></tbody><tfoot id="foot"></tfoot></table><div class="empty muted" id="empty" hidden></div></div>
+<script type="module">
+import { page } from "/__page-sdk.js";
+
+const T = {
+  en: { filter: "Filter…", add: "+ Row", send: "Send to Mie", ask: "Ask", del: "Delete row", empty: "No rows", total: "Total", sent: "Table", askRow: "About this row:", yes: "Yes", no: "No" },
+  vi: { filter: "Lọc…", add: "+ Dòng", send: "Gửi cho Mie", ask: "Hỏi", del: "Xoá dòng", empty: "Chưa có dòng nào", total: "Tổng", sent: "Bảng", askRow: "Về dòng này:", yes: "Có", no: "Không" },
+  zh: { filter: "筛选…", add: "+ 行", send: "发给 Mie", ask: "问", del: "删除行", empty: "没有数据", total: "合计", sent: "表格", askRow: "关于这一行:", yes: "是", no: "否" },
+  ja: { filter: "絞り込み…", add: "+ 行", send: "Mie に送る", ask: "質問", del: "行を削除", empty: "行がありません", total: "合計", sent: "表", askRow: "この行について:", yes: "はい", no: "いいえ" },
+};
+const t = T[page.lang] ?? T.en;
+const $ = (id) => document.getElementById(id);
+const hash = (v) => { const s = JSON.stringify(v ?? null); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; };
+
+let data, columns, rows, sort = null, filter = "";
+
+function load(d, saved) {
+  data = d && typeof d === "object" ? d : {};
+  const raw = Array.isArray(data.rows) ? data.rows : [];
+  columns = Array.isArray(data.columns) && data.columns.length
+    ? data.columns.map((c) => (typeof c === "string" ? { key: c, label: c } : c))
+    : Object.keys(raw[0] ?? {}).map((k) => ({ key: k, label: k }));
+  columns = columns.map((c) => ({ key: String(c.key), label: String(c.label ?? c.key), type: c.type ?? guess(raw, c.key) }));
+  // Saved edits only apply to the data they were made on: new data from Mie wins.
+  const ok = saved && saved.base === hash(data);
+  rows = (ok ? saved.rows : raw).map((r) => ({ ...r }));
+  sort = ok ? saved.sort ?? null : null;
+}
+
+function guess(raw, key) {
+  const vals = raw.map((r) => r?.[key]).filter((v) => v !== null && v !== undefined && v !== "");
+  if (vals.length && vals.every((v) => typeof v === "number")) return "number";
+  if (vals.length && vals.every((v) => typeof v === "boolean")) return "bool";
+  return "text";
+}
+
+const save = () => page.state.set({ base: hash(data), rows, sort });
+const fmt = (c, v) => {
+  if (v === null || v === undefined) return "";
+  if (c.type === "number") return typeof v === "number" ? v.toLocaleString(page.lang) : String(v);
+  if (c.type === "bool") return v ? "✓" : "";
+  return String(v);
+};
+const parse = (c, s) => {
+  if (c.type === "number") { const n = Number(String(s).replace(/\s/g, "").replace(",", ".")); return s.trim() === "" ? null : Number.isFinite(n) ? n : s; }
+  if (c.type === "bool") return !!s;
+  return s;
+};
+
+function visible() {
+  const q = filter.toLowerCase();
+  let list = rows.map((r, i) => ({ r, i }));
+  if (q) list = list.filter(({ r }) => columns.some((c) => fmt(c, r[c.key]).toLowerCase().includes(q)));
+  if (sort) {
+    const c = columns.find((x) => x.key === sort.key);
+    const dir = sort.dir === "desc" ? -1 : 1;
+    list.sort((a, b) => {
+      const x = a.r[sort.key], y = b.r[sort.key];
+      if (x === y) return 0;
+      if (x === null || x === undefined || x === "") return 1;
+      if (y === null || y === undefined || y === "") return -1;
+      return (c?.type === "number" ? x - y : String(x).localeCompare(String(y), page.lang)) * dir;
+    });
+  }
+  return list;
+}
+
+function draw() {
+  $("title").textContent = data.title ?? page.title;
+  const head = document.createElement("tr");
+  for (const c of columns) {
+    const th = document.createElement("th");
+    if (c.type === "number") th.className = "num";
+    th.textContent = c.label;
+    if (sort?.key === c.key) th.insertAdjacentHTML("beforeend", ` <span class="arrow">${sort.dir === "desc" ? "▼" : "▲"}</span>`);
+    th.onclick = () => {
+      sort = sort?.key !== c.key ? { key: c.key, dir: "asc" } : sort.dir === "asc" ? { key: c.key, dir: "desc" } : null;
+      save(); draw();
+    };
+    head.append(th);
+  }
+  head.append(document.createElement("th"));
+  $("head").replaceChildren(head);
+
+  const list = visible();
+  $("body").replaceChildren(...list.map(({ r, i }) => {
+    const tr = document.createElement("tr");
+    for (const c of columns) {
+      const td = document.createElement("td");
+      td.className = `cell${c.type === "number" ? " num" : ""}`;
+      if (c.type === "bool") {
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = !!r[c.key];
+        cb.onchange = () => { r[c.key] = cb.checked; save(); drawFoot(); };
+        td.append(cb);
+      } else {
+        td.textContent = fmt(c, r[c.key]);
+        td.onclick = () => edit(td, r, c);
+      }
+      tr.append(td);
+    }
+    const act = document.createElement("td");
+    act.className = "act";
+    const ask = document.createElement("button");
+    ask.textContent = t.ask;
+    ask.onclick = () => page.send(`${t.askRow} ${columns.map((c) => `${c.label}: ${fmt(c, r[c.key])}`).join(", ")}`, { row: r });
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "✕"; del.title = t.del;
+    del.onclick = () => { rows.splice(i, 1); save(); draw(); };
+    act.append(ask, del);
+    tr.append(act);
+    return tr;
+  }));
+  $("empty").hidden = list.length > 0;
+  drawFoot();
+}
+
+function drawFoot() {
+  const nums = columns.filter((c) => c.type === "number");
+  if (!nums.length || rows.length < 2) return $("foot").replaceChildren();
+  const tr = document.createElement("tr");
+  const list = visible();
+  columns.forEach((c, k) => {
+    const td = document.createElement("td");
+    if (c.type === "number") {
+      td.className = "num";
+      td.textContent = list.reduce((s, { r }) => s + (typeof r[c.key] === "number" ? r[c.key] : 0), 0).toLocaleString(page.lang);
+    } else if (k === 0) td.textContent = t.total;
+    tr.append(td);
+  });
+  tr.append(document.createElement("td"));
+  $("foot").replaceChildren(tr);
+}
+
+function edit(td, r, c) {
+  if (td.querySelector("input")) return;
+  const input = document.createElement("input");
+  input.className = "edit";
+  input.value = r[c.key] ?? "";
+  if (c.type === "date") input.type = "date";
+  td.replaceChildren(input);
+  input.focus();
+  input.select?.();
+  let done = false;
+  const finish = (keep) => {
+    if (done) return; done = true;
+    if (keep) { r[c.key] = parse(c, input.value); save(); }
+    draw();
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); };
+  input.onblur = () => finish(true);
+}
+
+$("filter").placeholder = t.filter;
+$("filter").oninput = (e) => { filter = e.target.value; draw(); };
+$("add").textContent = t.add;
+$("add").onclick = () => { rows.push(Object.fromEntries(columns.map((c) => [c.key, c.type === "bool" ? false : null]))); save(); draw(); $("body").lastElementChild?.scrollIntoView({ block: "nearest" }); };
+$("send").textContent = t.send;
+$("send").onclick = () => {
+  let sent = rows;
+  while (sent.length > 1 && JSON.stringify(sent).length > 14000) sent = sent.slice(0, Math.floor(sent.length * 0.8));
+  const note = sent.length < rows.length ? ` (${sent.length}/${rows.length})` : "";
+  page.send(`${t.sent}: ${data.title ?? page.title}${note}`, { columns: columns.map((c) => c.key), rows: sent });
+};
+$("empty").textContent = t.empty;
+
+load(page.data, await page.state.get());
+draw();
+page.onData((d) => { load(d, null); save(); draw(); });
+page.ready();
+</script>
+</body>
+</html>

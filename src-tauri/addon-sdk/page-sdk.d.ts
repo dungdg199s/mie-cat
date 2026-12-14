@@ -6,6 +6,10 @@ export interface Page {
   data: Json;
   /** Page title. */
   title: string;
+  /** Mie's language: "en", "vi", "zh" or "ja". */
+  lang: string;
+  /** Mie's colors changed (CSS variables already updated): redraw what reads them (canvas charts...). */
+  onTheme(fn: () => void): void;
   /** Mie pushed new data (the page is not reloaded): redraw from it. */
   onData(fn: (data: Json) => void): void;
   state: {

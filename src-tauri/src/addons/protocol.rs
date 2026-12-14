@@ -5,7 +5,7 @@
 //! - `/__boot/<id>.js`         script khởi động: import SDK + addon rồi gọi `boot()`
 //! - `/addons/<id>/<path>`     file của addon (`/skins/<id>/<path>`: tên cũ, vẫn chạy)
 //! - `/pages/<id>/<path>`      trang tương tác của Mie (xem `crate::pages`), `/__page-sdk.js` SDK của trang,
-//!   `/__ui.css` bộ giao diện dùng chung
+//!   `/__ui.css` bộ giao diện dùng chung, `/__lib/<name>` thư viện đóng gói cho trang (Chart.js)
 //!
 //! Bảo mật: addon chạy trong iframe sandbox (origin rỗng, không gọi được Tauri). CSP của trang addon
 //! chỉ cho nạp SDK và file trong chính thư mục addon đó, cấm mọi kết nối mạng ra ngoài; đường dẫn
@@ -106,6 +106,12 @@ pub fn handle(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Cow<'stat
             "text/javascript; charset=utf-8",
             PAGE_SDK.as_bytes().to_vec(),
         );
+    }
+    if let Some(name) = path.strip_prefix("__lib/") {
+        return match crate::page_templates::LIBS.iter().find(|(n, _)| *n == name) {
+            Some((n, bytes)) => respond(StatusCode::OK, mime_of(Path::new(n)), bytes.to_vec()),
+            None => not_found(),
+        };
     }
     if let Some(rest) = path.strip_prefix("pages/") {
         return crate::pages::serve(app, rest);
