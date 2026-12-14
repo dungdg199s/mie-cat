@@ -613,6 +613,8 @@ pub fn run() {
             pages::page_reveal,
             pages::page_window,
             pages::page_windows,
+            pages::page_rename,
+            pages::page_delete,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)

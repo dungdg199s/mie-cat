@@ -163,7 +163,7 @@ tạo; template mới hơn không đổi trang cũ.
    sáng / tối.
 4. ✅ **Model nhẹ**: `create_page` với `brief`, tiến trình Haiku, kiểm tra đầu ra, giới hạn thời gian, báo lỗi về Mie;
    lựa chọn model trong Cài đặt.
-5. **Danh sách trang + hoàn thiện**: mục "Trang" trong rail (mở lại, đổi tên, xoá), tài liệu, kiểm thử thật cả
+5. ✅ **Danh sách trang + hoàn thiện**: mục "Trang" trong rail (mở lại, đổi tên, xoá), tài liệu, kiểm thử thật cả
    luồng (tạo → thao tác → gửi → Mie sửa → tải lại giữ trạng thái).
 
 Mỗi giai đoạn: clippy, test Rust / TS, build, thử thật bằng MCP bridge như các phase trước.

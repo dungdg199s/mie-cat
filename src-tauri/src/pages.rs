@@ -284,6 +284,56 @@ pub async fn page_window(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Tên trang tối đa (ký tự).
+pub const TITLE_MAX: usize = 80;
+/// Thư mục chứa trang đã xoá (không hợp lệ làm id nên không hiện trong danh sách).
+pub const TRASH: &str = ".trash";
+
+/// Đổi tên trang (page.json). Báo chat / cửa sổ trang để đổi tiêu đề (`page-meta`).
+#[tauri::command]
+pub fn page_rename(app: AppHandle, id: String, title: String) -> Result<PageInfo, String> {
+    let dir = page_dir(&app, &id)?;
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.is_empty() || title.chars().count() > TITLE_MAX {
+        return Err(format!("page name must be 1-{TITLE_MAX} characters"));
+    }
+    let path = dir.join("page.json");
+    let mut meta = read_json(&path)
+        .filter(Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    meta["title"] = Value::String(title.clone());
+    let bytes = serde_json::to_vec_pretty(&meta).map_err(|e| e.to_string())?;
+    write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
+    if let Some(w) = app.get_webview_window(&format!("{WINDOW_PREFIX}{id}")) {
+        let _ = w.set_title(&title);
+    }
+    let info = info_of(&id, &dir);
+    let _ = app.emit("page-meta", &info);
+    Ok(info)
+}
+
+/// Xoá trang: đóng cửa sổ riêng, chuyển thư mục vào `pages/.trash/<id>-<giờ>` (lấy lại được bằng tay),
+/// báo chat `page-deleted` để thẻ của trang thôi chạy.
+#[tauri::command]
+pub fn page_delete(app: AppHandle, id: String) -> Result<(), String> {
+    let dir = page_dir(&app, &id)?;
+    if let Some(w) = app.get_webview_window(&format!("{WINDOW_PREFIX}{id}")) {
+        let _ = w.destroy();
+    }
+    let trash = dir.parent().ok_or("bad page folder")?.join(TRASH);
+    fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let mut to = trash.join(format!("{id}-{stamp}"));
+    let mut n = 2;
+    while to.exists() {
+        to = trash.join(format!("{id}-{stamp}-{n}"));
+        n += 1;
+    }
+    fs::rename(&dir, &to).map_err(|e| format!("Cannot delete the page: {e}"))?;
+    let _ = app.emit("page-deleted", serde_json::json!({ "id": id }));
+    Ok(())
+}
+
 /// Trang đang có cửa sổ riêng (chat dùng để biết thẻ nào nhường).
 #[tauri::command]
 pub fn page_windows(app: AppHandle) -> Vec<String> {

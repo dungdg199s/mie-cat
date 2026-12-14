@@ -27,13 +27,14 @@ import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
 import * as knowledgeView from "./views/knowledge";
+import * as pagesView from "./views/pages";
 import { addonsApi, attachApi, pagesApi, parseThemeVars, schemeOf, type Attachment, type Json, type PageInfo } from "./api";
 import { mountPage, sendText, type PageView } from "./page-host";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons" | "knowledge";
-const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView, knowledge: knowledgeView };
+type View = "search" | "chat" | "todo" | "events" | "schedules" | "settings" | "addons" | "knowledge" | "pages";
+const TOOL_VIEWS = { todo: todoView, events: eventsView, schedules: schedulesView, settings: settingsView, addons: addonsView, knowledge: knowledgeView, pages: pagesView };
 
 // ---------- Trạng thái ----------
 let tasks: Task[] = [];
@@ -69,7 +70,7 @@ function renderStatus() {
 // ---------- Điều hướng ----------
 function showView(v: View) {
   currentView = v;
-  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons", "knowledge"]) {
+  for (const id of ["search", "chat", "todo", "events", "schedules", "settings", "addons", "knowledge", "pages"]) {
     $(`#view-${id}`).hidden = id !== v;
   }
   markRail(v);
@@ -707,11 +708,13 @@ function approvalCard(b: ApprovalBlock): HTMLElement {
 
 // ---------- Page cards (interactive pages in the chat) ----------
 type PageMsg = Extract<Msg, { role: "page" }>;
-type PageCard = { el: HTMLElement; body: HTMLElement; expand: HTMLButtonElement; view: PageView | null; mode: string };
+type PageCard = { el: HTMLElement; body: HTMLElement; title: HTMLElement; expand: HTMLButtonElement; view: PageView | null; mode: string };
 /** Cards stay the same DOM nodes across renders: moving / re-adding an iframe would reload the page. */
 const pageCards = new Map<PageMsg, PageCard>();
 /** Pages open in their own window: their chat cards step aside. */
 const windowedPages = new Set<string>();
+/** Pages deleted from the "Pages" view: their cards stop running. */
+const deletedPages = new Set<string>();
 let expandedPage: PageMsg | null = null;
 
 /** Make `parent`'s children `nodes` without detaching nodes that are already there (keeps iframes alive). */
@@ -764,6 +767,7 @@ function pageCard(m: PageMsg): HTMLElement {
   if (old) return old.el;
   const id = m.info.id;
   const body = h("div.page-body");
+  const title = h("span.page-title", { title: m.info.title }, m.info.title);
   const expand = h("button.btn.small", { type: "button", onclick: () => setExpanded(expandedPage === m ? null : m) }, t("pageExpand"));
   const el = h(
     "div.page-card",
@@ -771,7 +775,7 @@ function pageCard(m: PageMsg): HTMLElement {
     h(
       "div.page-head",
       {},
-      h("span.page-title", { title: m.info.title }, m.info.title),
+      title,
       h("span.grow"),
       expand,
       h("button.btn.small", { type: "button", onclick: () => pagesApi.openWindow(id).catch((e) => toast(String(e))) }, t("pageWindow")),
@@ -779,7 +783,7 @@ function pageCard(m: PageMsg): HTMLElement {
     ),
     body,
   ) as HTMLElement;
-  pageCards.set(m, { el, body, expand: expand as HTMLButtonElement, view: null, mode: "" });
+  pageCards.set(m, { el, body, title, expand: expand as HTMLButtonElement, view: null, mode: "" });
   return el;
 }
 
@@ -793,7 +797,7 @@ function syncPageCards() {
   }
   for (const [m, c] of pageCards) {
     const id = m.info.id;
-    const mode = windowedPages.has(id) ? "window" : livePageMsg(id) === m ? "live" : "elsewhere";
+    const mode = deletedPages.has(id) ? "deleted" : windowedPages.has(id) ? "window" : livePageMsg(id) === m ? "live" : "elsewhere";
     if (mode === c.mode) continue;
     c.mode = mode;
     c.el.classList.toggle("idle", mode !== "live");
@@ -805,6 +809,10 @@ function syncPageCards() {
     c.view?.destroy();
     c.view = null;
     if (expandedPage === m) setExpanded(null);
+    if (mode === "deleted") {
+      c.body.replaceChildren(h("div.page-note", {}, h("span", {}, t("pageDeletedNote"))));
+      continue;
+    }
     const action =
       mode === "window"
         ? h("button.btn.small", { type: "button", onclick: () => pagesApi.openWindow(id).catch((e) => toast(String(e))) }, t("pageFocusWindow"))
@@ -815,6 +823,7 @@ function syncPageCards() {
 
 /** Show page `info` as a new card at the end of the chat. */
 function openPageCard(info: PageInfo) {
+  deletedPages.delete(info.id);
   messages.push({ role: "page", info });
   if (currentView !== "chat") showView("chat");
   else renderChat();
@@ -825,6 +834,17 @@ pagesApi.onSend((e) => void pageSend(e.info, e.text, e.data).catch(() => {}));
 pagesApi.onWindow((e) => {
   if (e.open) windowedPages.add(e.id);
   else windowedPages.delete(e.id);
+  renderChat();
+});
+pagesApi.onMeta((info) => {
+  for (const [m, c] of pageCards) {
+    if (m.info.id !== info.id) continue;
+    m.info = { ...m.info, title: info.title };
+    c.title.textContent = c.title.title = info.title;
+  }
+});
+pagesApi.onDeleted((e) => {
+  deletedPages.add(e.id);
   renderChat();
 });
 void pagesApi.windows().then((ids) => ids.forEach((id) => windowedPages.add(id)));

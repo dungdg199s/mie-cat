@@ -640,6 +640,13 @@ export const pagesApi = {
   reveal: (id: string): Promise<void> => invoke("page_reveal", { id }),
   /** Open the page in its own window (focus it if already open). */
   openWindow: (id: string): Promise<void> => invoke("page_window", { id }),
+  rename: (id: string, title: string): Promise<PageInfo> => invoke("page_rename", { id, title }),
+  /** Move the page to pages/.trash (closes its window; chat cards stop running it). */
+  remove: (id: string): Promise<void> => invoke("page_delete", { id }),
+  /** A page's name changed. */
+  onMeta: (fn: (p: PageInfo) => void): Promise<() => void> => (inTauri ? listen<PageInfo>("page-meta", (e) => fn(e.payload)) : off(() => {})),
+  onDeleted: (fn: (e: { id: string }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string }>("page-deleted", (e) => fn(e.payload)) : off(() => {}),
   /** Pages that have their own window now. */
   windows: (): Promise<string[]> => (inTauri ? invoke("page_windows") : off([])),
   onOpen: (fn: (p: PageInfo) => void): Promise<() => void> => (inTauri ? listen<PageInfo>("page-open", (e) => fn(e.payload)) : off(() => {})),

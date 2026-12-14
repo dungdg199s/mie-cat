@@ -32,6 +32,9 @@ Built with **Tauri 2 + TypeScript**. Interface available in **English**, **Tiế
 - **Chat with Mie** — powered by the Claude Code CLI on your machine. Mie has its own tools (tasks, events,
   schedules, open URL / VS Code, search history, web search) and shows a result card for every action,
   with **Undo** where possible.
+- **Interactive pages** — when an answer is something to click or fill in (table, chart, checklist board,
+  calculator, quiz…), Mie shows a small page right in the chat, from a template or written by a fast model in
+  seconds. Buttons on the page can send the result back to Mie. See [docs/pages.md](docs/pages.md).
 - **You stay in control** — Mie can only run a command after you click **Allow** on an approval card.
   Claude Code's own file-editing and shell tools are disabled.
 - **Multilingual** — interface and Mie's replies follow the language picked in Settings.
@@ -119,6 +122,7 @@ Everything is stored locally in `%APPDATA%\com.miecat.app\`:
 | `history.json` | Last 500 actions, **including the text of your chat questions** |
 | `settings.json` | Settings |
 | `cats\` | Cat skins (`<id>\manifest.json` + `cat.js`), plus a README on making your own |
+| `claude\pages\` | Interactive pages Mie made (one folder per page; deleted ones in `.trash\`) |
 | `claude\` | Claude Code working folder: `CLAUDE.md`, `mcp.json` (contains the per-launch bridge token), current session id |
 
 Mie itself sends nothing over the network. Chat messages are processed by Claude Code under your own

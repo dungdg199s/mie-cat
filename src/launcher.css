@@ -2297,3 +2297,21 @@ body.dropping #view-chat .messages {
   height: auto;
   min-height: 0;
 }
+
+/* Mục "Trang" */
+.page-row.armed .item-actions {
+  opacity: 1;
+}
+
+.mini.armed {
+  gap: 4px;
+  color: var(--err);
+  font-size: 12px;
+}
+
+.page-rename {
+  width: 100%;
+  max-width: 420px;
+  height: 30px;
+  font-size: 14px;
+}

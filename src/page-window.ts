@@ -46,6 +46,9 @@ async function start() {
     return;
   }
   nameEl.textContent = document.title = info.title;
+  void pagesApi.onMeta((p) => {
+    if (p.id === id) nameEl.textContent = document.title = p.title;
+  });
   const view = mountPage(body, info, { onSend, onReady: () => view?.focus() });
 }
 
