@@ -2195,3 +2195,105 @@ body.dropping #view-chat .messages {
   outline-offset: -8px;
   border-radius: 12px;
 }
+
+/* ---------- Page cards (interactive pages in the chat) ---------- */
+#view-chat {
+  position: relative;
+}
+
+.page-card {
+  width: 100%;
+  max-width: 560px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface, var(--bg));
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  min-height: 38px;
+}
+
+.page-head .page-title {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-head .grow {
+  flex: 1;
+}
+
+.page-body {
+  position: relative;
+  height: 320px;
+  background: var(--bg);
+}
+
+.page-body iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.page-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  white-space: pre-wrap;
+  color: var(--muted);
+  background: var(--bg);
+  overflow: auto;
+}
+
+.page-veil.error {
+  color: var(--err, #a8231a);
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+
+.page-card.idle .page-body {
+  height: auto;
+}
+
+.page-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  color: var(--muted);
+}
+
+/* "Expand": the card covers the whole chat (same node, so the page keeps running). */
+.page-card.expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.page-card.expanded .page-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}

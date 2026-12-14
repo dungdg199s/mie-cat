@@ -4,6 +4,8 @@
 //! - `/__frame/<id>`           trang HTML chạy addon (nạp trong `<iframe sandbox="allow-scripts">`)
 //! - `/__boot/<id>.js`         script khởi động: import SDK + addon rồi gọi `boot()`
 //! - `/addons/<id>/<path>`     file của addon (`/skins/<id>/<path>`: tên cũ, vẫn chạy)
+//! - `/pages/<id>/<path>`      trang tương tác của Mie (xem `crate::pages`), `/__page-sdk.js` SDK của trang,
+//!   `/__ui.css` bộ giao diện dùng chung
 //!
 //! Bảo mật: addon chạy trong iframe sandbox (origin rỗng, không gọi được Tauri). CSP của trang addon
 //! chỉ cho nạp SDK và file trong chính thư mục addon đó, cấm mọi kết nối mạng ra ngoài; đường dẫn
@@ -24,8 +26,13 @@ pub const ORIGIN: &str = "http://miecat.localhost";
 
 const SDK: &str = include_str!("../../addon-sdk/mie-sdk.js");
 const UI_CSS: &str = include_str!("../../addon-sdk/ui.css");
+const PAGE_SDK: &str = include_str!("../../addon-sdk/page-sdk.js");
 
-fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
+pub(crate) fn respond(
+    status: StatusCode,
+    mime: &str,
+    body: Vec<u8>,
+) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
@@ -37,7 +44,7 @@ fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'stati
         .unwrap()
 }
 
-fn not_found() -> Response<Cow<'static, [u8]>> {
+pub(crate) fn not_found() -> Response<Cow<'static, [u8]>> {
     respond(StatusCode::NOT_FOUND, "text/plain", b"not found".to_vec())
 }
 
@@ -93,7 +100,17 @@ pub fn handle(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Cow<'stat
             SDK.as_bytes().to_vec(),
         );
     }
-    if path == "__sdk/ui.css" {
+    if path == "__page-sdk.js" {
+        return respond(
+            StatusCode::OK,
+            "text/javascript; charset=utf-8",
+            PAGE_SDK.as_bytes().to_vec(),
+        );
+    }
+    if let Some(rest) = path.strip_prefix("pages/") {
+        return crate::pages::serve(app, rest);
+    }
+    if path == "__sdk/ui.css" || path == "__ui.css" {
         return respond(
             StatusCode::OK,
             "text/css; charset=utf-8",

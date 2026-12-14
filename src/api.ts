@@ -612,3 +612,38 @@ export const attachApi = {
   /** Mở file trong thư mục làm việc của Mie (`reveal`: hiện trong Explorer). */
   open: async (path: string, reveal = false): Promise<void> => (inTauri ? invoke("chat_open_file", { path, reveal }) : undefined),
 };
+
+// ---------- Interactive pages (pages\<id>\ in Mie's working folder) ----------
+export interface PageInfo {
+  id: string;
+  title: string;
+  template: string | null;
+  created: string | null;
+  modified: string | null;
+  path: string;
+}
+/** Files of a page changed. `data_only`: only data.json (push it, do not reload). */
+export type PageChange = { id: string; data_only: boolean };
+
+export const pagesApi = {
+  list: (): Promise<PageInfo[]> => (inTauri ? invoke("pages_list") : off([])),
+  info: (id: string): Promise<PageInfo> => invoke("page_info", { id }),
+  data: (id: string): Promise<Json> => (inTauri ? invoke("page_data", { id }) : off(null)),
+  stateGet: (id: string): Promise<Json> => (inTauri ? invoke("page_state", { id, value: null, set: false }) : off(null)),
+  stateSet: (id: string, value: Json): Promise<void> => (inTauri ? invoke("page_state", { id, value, set: true }) : off(undefined)),
+  /** Show the page as a card in the chat. */
+  open: (id: string): Promise<PageInfo> => invoke("page_open", { id }),
+  reveal: (id: string): Promise<void> => invoke("page_reveal", { id }),
+  /** Open the page in its own window (focus it if already open). */
+  openWindow: (id: string): Promise<void> => invoke("page_window", { id }),
+  /** Pages that have their own window now. */
+  windows: (): Promise<string[]> => (inTauri ? invoke("page_windows") : off([])),
+  onOpen: (fn: (p: PageInfo) => void): Promise<() => void> => (inTauri ? listen<PageInfo>("page-open", (e) => fn(e.payload)) : off(() => {})),
+  onWindow: (fn: (e: { id: string; open: boolean }) => void): Promise<() => void> =>
+    inTauri ? listen<{ id: string; open: boolean }>("page-window", (e) => fn(e.payload)) : off(() => {}),
+  onChanged: (fn: (c: PageChange[]) => void): Promise<() => void> =>
+    inTauri ? listen<PageChange[]>("pages-changed", (e) => fn(e.payload)) : off(() => {}),
+  /** page.send from a page window (its chat is the launcher's). */
+  onSend: (fn: (e: { info: PageInfo; text: string; data: Json }) => void): Promise<() => void> =>
+    inTauri ? listen<{ info: PageInfo; text: string; data: Json }>("page-send", (e) => fn(e.payload)) : off(() => {}),
+};

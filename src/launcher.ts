@@ -27,7 +27,8 @@ import * as schedulesView from "./views/schedules";
 import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
 import * as knowledgeView from "./views/knowledge";
-import { addonsApi, attachApi, parseThemeVars, schemeOf, type Attachment } from "./api";
+import { addonsApi, attachApi, pagesApi, parseThemeVars, schemeOf, type Attachment, type Json, type PageInfo } from "./api";
+import { mountPage, sendText, type PageView } from "./page-host";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -500,6 +501,7 @@ qInput.addEventListener("keydown", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   e.preventDefault();
+  if (expandedPage) return setExpanded(null);
   if (currentView === "search") {
     if (qInput.value) {
       qInput.value = "";
@@ -529,6 +531,7 @@ type Msg =
   | { role: "mie"; blocks: Block[] }
   | { role: "notice"; text: string }
   | { role: "skill"; name: string; dir: string; created: boolean }
+  | { role: "page"; info: PageInfo }
   | { role: "error"; text: string };
 
 const messages: Msg[] = [];
@@ -697,11 +700,135 @@ function approvalCard(b: ApprovalBlock): HTMLElement {
   return card;
 }
 
+// ---------- Page cards (interactive pages in the chat) ----------
+type PageMsg = Extract<Msg, { role: "page" }>;
+type PageCard = { el: HTMLElement; body: HTMLElement; expand: HTMLButtonElement; view: PageView | null; mode: string };
+/** Cards stay the same DOM nodes across renders: moving / re-adding an iframe would reload the page. */
+const pageCards = new Map<PageMsg, PageCard>();
+/** Pages open in their own window: their chat cards step aside. */
+const windowedPages = new Set<string>();
+let expandedPage: PageMsg | null = null;
+
+/** Make `parent`'s children `nodes` without detaching nodes that are already there (keeps iframes alive). */
+function syncChildren(parent: HTMLElement, nodes: HTMLElement[]) {
+  const keep = new Set<Node>(nodes);
+  for (const c of [...parent.childNodes]) if (!keep.has(c)) c.remove();
+  let ref: ChildNode | null = parent.firstChild;
+  for (const n of nodes) {
+    if (n === ref) ref = ref.nextSibling;
+    else parent.insertBefore(n, ref);
+  }
+}
+
+/** The newest card of page `id` runs it (unless it has its own window); older ones show a note. */
+function livePageMsg(id: string): PageMsg | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === "page" && m.info.id === id) return m;
+  }
+  return undefined;
+}
+
+function setExpanded(m: PageMsg | null) {
+  if (expandedPage === m) return;
+  const prev = expandedPage && pageCards.get(expandedPage);
+  if (prev) {
+    prev.el.classList.remove("expanded");
+    prev.expand.textContent = t("pageExpand");
+  }
+  expandedPage = m;
+  const card = m && pageCards.get(m);
+  if (card) {
+    card.el.classList.add("expanded");
+    card.expand.textContent = t("pageBack");
+    card.view?.focus();
+  } else if (prev) prev.el.scrollIntoView({ block: "nearest" });
+}
+
+async function pageSend(info: PageInfo, text: string, data: Json) {
+  if (busy) {
+    toast(t("pageBusy"));
+    throw new Error("Mie is busy");
+  }
+  setExpanded(null);
+  await send(sendText(info, text, data));
+}
+
+function pageCard(m: PageMsg): HTMLElement {
+  const old = pageCards.get(m);
+  if (old) return old.el;
+  const id = m.info.id;
+  const body = h("div.page-body");
+  const expand = h("button.btn.small", { type: "button", onclick: () => setExpanded(expandedPage === m ? null : m) }, t("pageExpand"));
+  const el = h(
+    "div.page-card",
+    { "data-page": id },
+    h(
+      "div.page-head",
+      {},
+      h("span.page-title", { title: m.info.title }, m.info.title),
+      h("span.grow"),
+      expand,
+      h("button.btn.small", { type: "button", onclick: () => pagesApi.openWindow(id).catch((e) => toast(String(e))) }, t("pageWindow")),
+      h("button.btn.small", { type: "button", onclick: () => pagesApi.reveal(id).catch((e) => toast(String(e))) }, t("pageFolder")),
+    ),
+    body,
+  ) as HTMLElement;
+  pageCards.set(m, { el, body, expand: expand as HTMLButtonElement, view: null, mode: "" });
+  return el;
+}
+
+/** Mount / unmount each card's page after a render; forget cards of messages that are gone. */
+function syncPageCards() {
+  for (const [m, c] of pageCards) {
+    if (messages.includes(m)) continue;
+    c.view?.destroy();
+    pageCards.delete(m);
+    if (expandedPage === m) expandedPage = null;
+  }
+  for (const [m, c] of pageCards) {
+    const id = m.info.id;
+    const mode = windowedPages.has(id) ? "window" : livePageMsg(id) === m ? "live" : "elsewhere";
+    if (mode === c.mode) continue;
+    c.mode = mode;
+    c.el.classList.toggle("idle", mode !== "live");
+    c.expand.disabled = mode !== "live";
+    if (mode === "live") {
+      c.view = mountPage(c.body, m.info, { onSend: pageSend });
+      continue;
+    }
+    c.view?.destroy();
+    c.view = null;
+    if (expandedPage === m) setExpanded(null);
+    const action =
+      mode === "window"
+        ? h("button.btn.small", { type: "button", onclick: () => pagesApi.openWindow(id).catch((e) => toast(String(e))) }, t("pageFocusWindow"))
+        : h("button.btn.small", { type: "button", onclick: () => openPageCard(m.info) }, t("pageShowHere"));
+    c.body.replaceChildren(h("div.page-note", {}, h("span", {}, t(mode === "window" ? "pageInWindow" : "pageElsewhere")), action));
+  }
+}
+
+/** Show page `info` as a new card at the end of the chat. */
+function openPageCard(info: PageInfo) {
+  messages.push({ role: "page", info });
+  if (currentView !== "chat") showView("chat");
+  else renderChat();
+}
+
+pagesApi.onOpen((info) => openPageCard(info));
+pagesApi.onSend((e) => void pageSend(e.info, e.text, e.data).catch(() => {}));
+pagesApi.onWindow((e) => {
+  if (e.open) windowedPages.add(e.id);
+  else windowedPages.delete(e.id);
+  renderChat();
+});
+void pagesApi.windows().then((ids) => ids.forEach((id) => windowedPages.add(id)));
+
 function renderChat() {
   if (currentView !== "chat") return;
-  messagesEl.replaceChildren();
+  const out: HTMLElement[] = [];
   if (!messages.length) {
-    messagesEl.append(
+    out.push(
       h("div.welcome", {
         html: `<b>${esc(t("welcomeTitle"))}</b>${esc(t("welcomeBody"))}`,
       }),
@@ -709,12 +836,12 @@ function renderChat() {
   }
   for (const m of messages) {
     if (m.role === "user") {
-      if (m.files?.length) messagesEl.append(h("div.msg-files", {}, ...m.files.map((f) => fileChip(f))));
-      if (m.text) messagesEl.append(h("div.msg-user", {}, m.text));
+      if (m.files?.length) out.push(h("div.msg-files", {}, ...m.files.map((f) => fileChip(f))));
+      if (m.text) out.push(h("div.msg-user", {}, m.text));
     }
-    else if (m.role === "notice") messagesEl.append(h("div.notice", {}, m.text));
+    else if (m.role === "notice") out.push(h("div.notice", {}, m.text));
     else if (m.role === "skill") {
-      messagesEl.append(
+      out.push(
         h(
           "div.skill-chip",
           {},
@@ -724,7 +851,8 @@ function renderChat() {
         ),
       );
     }
-    else if (m.role === "error") messagesEl.append(h("div.error-box", {}, m.text));
+    else if (m.role === "error") out.push(h("div.error-box", {}, m.text));
+    else if (m.role === "page") out.push(pageCard(m));
     else {
       const body = h("div.mie-body");
       for (const b of m.blocks) {
@@ -741,9 +869,11 @@ function renderChat() {
       if (busy && isLast && !waiting && !m.blocks.some((b) => b.type === "text" && b.text.trim())) {
         body.append(h("div.thinking", { html: `<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>${esc(t("thinking"))}` }));
       }
-      messagesEl.append(h("div.msg-mie", {}, h("div.avatar", { html: CAT }), body));
+      out.push(h("div.msg-mie", {}, h("div.avatar", { html: CAT }), body));
     }
   }
+  syncChildren(messagesEl, out);
+  syncPageCards();
   messagesEl.scrollTop = messagesEl.scrollHeight;
   // Nút vừa bấm bị vẽ lại thì focus rơi về body: đưa về ô nhập để gõ tiếp được.
   if (document.activeElement === document.body || !document.activeElement) msgInput.focus();

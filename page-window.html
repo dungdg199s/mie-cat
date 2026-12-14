@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mie</title>
+    <style id="theme-vars"></style>
+    <link rel="stylesheet" href="/src/addon-app.css" />
+    <script type="module" src="/src/page-window.ts" defer></script>
+  </head>
+  <body>
+    <header class="titlebar" data-tauri-drag-region>
+      <span class="app-name" data-tauri-drag-region></span>
+      <span class="grow" data-tauri-drag-region></span>
+      <button class="tb-btn" id="tb-min" type="button">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
+      </button>
+      <button class="tb-btn" id="tb-max" type="button">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1" /></svg>
+      </button>
+      <button class="tb-btn close" id="tb-close" type="button">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+      </button>
+    </header>
+    <main class="app-body page-host"></main>
+  </body>
+</html>

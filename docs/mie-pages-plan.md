@@ -152,7 +152,7 @@ tạo; template mới hơn không đổi trang cũ.
    - Kiểm tra `claude -p` có tham số effort / tắt tool / không nạp setting người dùng như dự định.
    - Chọn thư viện biểu đồ (kích thước, đẹp ở theme tối, chạy dưới CSP không `unsafe-eval`).
    - Iframe 320 px trong chat: cuộn, focus bàn phím, kéo thả trong iframe khi launcher nhỏ.
-1. **Hạ tầng trang**: thư mục `pages\`, giao thức `/pages/` + CSP, SDK trang (`data`, `onData`, `state`, `ready`,
+1. ✅ **Hạ tầng trang**: thư mục `pages\`, giao thức `/pages/` + CSP, SDK trang (`data`, `onData`, `state`, `ready`,
    `send`), host trang dùng chung cho thẻ chat và cửa sổ, thẻ trang trong chat (phóng to, tách cửa sổ, mở thư
    mục), watcher tải lại. Thử bằng một trang viết tay.
 2. **Tool cho Mie**: `create_page` (chỉ template / file có sẵn), `open_page`, `update_page`, `reload_page`,
@@ -208,12 +208,13 @@ Những điểm giai đoạn 0 chưa kiểm được bằng công cụ, phải t
 - [ ] Cuộn chuột: cuộn trong trang không kéo theo cả khung chat khi trang chưa tới cuối, và ngược lại.
 - [ ] Thẻ rộng tối đa ~560 px trông ổn ở launcher nhỏ và lớn; phóng to (cả khung chat) và cửa sổ riêng vẽ lại
       đúng kích thước.
-- [ ] Trang tải lại (Mie sửa file, watcher) giữ được trạng thái qua `state.json`.
+- [x] Trang tải lại (Mie sửa file, watcher) giữ được trạng thái qua `state.json`; sửa `data.json` thì đẩy dữ liệu, không tải lại (giai đoạn 1).
 - [ ] Theme sáng / tối / theme addon: trang đổi màu theo khi người dùng đổi theme lúc trang đang mở.
 - [ ] Host không trả `init` (lỗi) → thẻ hiện lỗi thay vì trắng mãi; trang không gọi `ready()` trong 10 giây →
       thẻ báo lỗi.
-- [ ] Hai bản cùng một trang (thẻ cũ + thẻ mới, hoặc thẻ + cửa sổ) không cùng chạy.
-- [ ] Đường dẫn thoát thư mục (`..`, symlink / junction trong `pages\`) bị chặn ở giao thức.
+- [x] Hai bản cùng một trang (thẻ cũ + thẻ mới, hoặc thẻ + cửa sổ) không cùng chạy (giai đoạn 1).
+- [x] Đường dẫn thoát thư mục (`..`, `%2e%2e%2f`, `..\`) bị chặn ở giao thức (giai đoạn 1); symlink / junction chặn
+      bằng `canonicalize` nhưng chưa thử thật.
 
 ## Rủi ro
 

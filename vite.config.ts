@@ -37,6 +37,7 @@ export default defineConfig(() => ({
         launcher: "launcher.html",
         "addon-app": "addon-app.html",
         "addon-gadget": "addon-gadget.html",
+        "page-window": "page-window.html",
       },
     },
   },

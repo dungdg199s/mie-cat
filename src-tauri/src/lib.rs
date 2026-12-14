@@ -10,6 +10,7 @@ mod inbox;
 mod mcp;
 mod memory;
 mod office;
+mod pages;
 mod permissions;
 mod public_mcp;
 mod schedule;
@@ -509,6 +510,7 @@ pub fn run() {
         .manage(approval::Approvals::default())
         .manage(addons::AddonsState::default())
         .manage(addons::watch::Watcher::default())
+        .manage(pages::PagesWatcher::default())
         .manage(addons::window::CatLimiter::default())
         .manage(addons::sysapi::SysMonitor::default())
         .manage(addons::sysapi::FetchLimiter::default())
@@ -600,6 +602,14 @@ pub fn run() {
             addons::sysapi::addon_battery,
             addons::sysapi::addon_fetch,
             addons::sysapi::addon_mie,
+            pages::pages_list,
+            pages::page_info,
+            pages::page_data,
+            pages::page_state,
+            pages::page_open,
+            pages::page_reveal,
+            pages::page_window,
+            pages::page_windows,
         ])
         .setup(|app| {
             // %APPDATA%\com.miecat.app\  (tasks, events, schedules, runs, history, settings, claude\)
@@ -619,6 +629,7 @@ pub fn run() {
             let bridge = bridge::start(app.handle().clone())?;
             bridge::write_endpoint(&data_dir, bridge.port);
             app.manage(claude::setup(&data_dir, &bridge)?);
+            pages::setup(app.handle());
             public_mcp::http::apply(app.handle());
 
             let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
