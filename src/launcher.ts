@@ -20,7 +20,7 @@ import { play } from "./sound";
 import { parseTask } from "./timeparse";
 import { applyDom, dateShort, t, syncLanguage, type Key } from "./i18n";
 import { settingsApi } from "./api";
-import { $, ago, CAT, esc, formatDue, h, ICON, iconBtn, matches, norm, setToast, toast, when } from "./ui";
+import { $, ago, CAT, esc, formatDue, h, ICON, iconBtn, matches, norm, openDialogIn, setToast, toast, when } from "./ui";
 import * as todoView from "./views/todo";
 import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
@@ -292,7 +292,7 @@ function staticCommands(): Item[] {
     cmd(ICON.task, t("cTodo"), t("cTodoWhat"), t("aOpen"), () => showView("todo")),
     cmd(ICON.event, t("cEvent"), t("cEventWhat"), t("aOpen"), () => showView("events")),
     cmd(ICON.schedule, t("cSchedule"), t("cScheduleWhat"), t("aOpen"), () => showView("schedules")),
-    cmd(ICON.chat, t("cNewChat"), t("cNewChatWhat"), t("aStart"), () => newSession()),
+    cmd(ICON.chat, t("cNewChat"), t("cNewChatWhat"), t("aStart"), () => confirmNewSession()),
     cmd(ICON.folder, t("cSessionDir"), t("cSessionDirWhat"), t("aOpenFolder"), () => chatApi.openDir()),
     cmd(ICON.settings, t("cSettings"), t("cSettingsWhat"), t("aOpen"), () => showView("settings")),
   ];
@@ -501,6 +501,8 @@ qInput.addEventListener("keydown", (e) => {
 // Esc: xoá ô tìm → ẩn launcher; ở trang khác thì về Tìm & hỏi.
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
+  // Hộp thoại đang mở: Esc chỉ đóng hộp thoại.
+  if (document.querySelector("dialog[open]")) return;
   e.preventDefault();
   if (expandedPage) return setExpanded(null);
   if (currentView === "search") {
@@ -968,6 +970,31 @@ async function newSession() {
 
 const memoNotice: Extract<Msg, { role: "notice" }> = { role: "notice", text: "" };
 
+/** Hỏi lại trước khi làm việc không hoàn tác được trên phiên chat. */
+function confirmAction(title: string, body: string[], label: string, run: () => unknown) {
+  openDialogIn(
+    document.body,
+    title,
+    body.map((p) => h("p", {}, p)),
+    [{ label: t("cancel") }, { label, primary: true, run: () => void run() }],
+    (e) => toast(String(e)),
+  );
+}
+
+/** Phiên mới: chat đang trống thì làm luôn, có nội dung thì hỏi lại. */
+function confirmNewSession() {
+  if (!sessionId && !messages.length) return void newSession();
+  const body = [t("confirmNewBody")];
+  if (busy) body.push(t("confirmNewBusy"));
+  confirmAction(t("confirmNewTitle"), body, t("newSession"), newSession);
+}
+
+function confirmCompact() {
+  if (!sessionId) return toast(t("confirmCompactEmpty"));
+  if (busy) return toast(t("pageBusy"));
+  confirmAction(t("confirmCompactTitle"), [t("compactTitle"), t("confirmCompactBody")], t("compact"), compact);
+}
+
 async function compact() {
   if (busy || !sessionId) return;
   busy = true;
@@ -1170,8 +1197,9 @@ msgInput.addEventListener("paste", (e) => {
   );
 });
 
-$("#chat-new").addEventListener("click", () => newSession());
-$("#chat-compact").addEventListener("click", () => compact());
+$("#chat-new").addEventListener("click", () => confirmNewSession());
+$("#chat-compact").addEventListener("click", () => confirmCompact());
+$("#win-hide").addEventListener("click", () => windowApi.hideLauncher());
 $("#chat-dir").addEventListener("click", () => chatApi.openDir());
 
 // ---------- Dữ liệu ----------
@@ -1246,6 +1274,7 @@ chatApi.info().then((i) => {
 });
 sendBtn.innerHTML = ICON.send;
 $("#attach-btn").innerHTML = ICON.clip;
+$("#win-hide").innerHTML = ICON.x;
 $("#chat-dir").innerHTML = ICON.folder;
 $("#chat-compact").innerHTML = ICON.compact;
 $("#chat-new").innerHTML = ICON.newChat;

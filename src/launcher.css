@@ -2453,3 +2453,33 @@ body.dropping #view-chat .messages {
 .more-menu > summary.ibtn::-webkit-details-marker {
   display: none;
 }
+
+/* Nút X ẩn launcher, ở góc trên phải (trên mọi màn hình); các header chừa chỗ cho nó. */
+/* Cùng cỡ với icon ở header chat (32 px, icon 18 px), căn giữa header cao 64 px, cách icon cuối 2 px. */
+.win-x {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 40;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+}
+
+.win-x svg {
+  width: 18px;
+  height: 18px;
+}
+
+.chat-head {
+  padding-right: 50px;
+}
+
+.tool-head,
+.search-bar {
+  padding-right: 56px;
+}
+
+.search-bar {
+  height: 64px;
+}
