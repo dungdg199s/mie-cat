@@ -101,6 +101,11 @@ export function render() {
   breakSel.value = String(s.breakMin);
   breakSel.addEventListener("change", () => save({ breakMin: Number(breakSel.value) }));
 
+  const pageModelSel = h("select.field.narrow", { "aria-label": t("pageModel"), disabled: s.pagesEnabled === false });
+  for (const [v, k] of [["haiku", "pageModelHaiku"], ["same", "pageModelSame"]] as const) pageModelSel.append(h("option", { value: v }, t(k)));
+  pageModelSel.value = s.pageModel === "same" ? "same" : "haiku";
+  pageModelSel.addEventListener("change", () => save({ pageModel: pageModelSel.value }));
+
   const groups: Record<SettingsTab, HTMLElement[]> = {
     general: [
       section(t("secLanguage"), setRow(t("langLabel"), t("langHint"), langSel)),
@@ -134,6 +139,11 @@ export function render() {
       ),
     ],
     claude: [
+      section(
+        t("secPages"),
+        setRow(t("pagesOn"), t("pagesOnHint"), switchEl(s.pagesEnabled !== false, t("pagesOn"), (on) => save({ pagesEnabled: on }))),
+        setRow(t("pageModel"), t("pageModelHint"), pageModelSel),
+      ),
       section(
         t("secClaude"),
         setRow(t("version"), claudeVersion ? t("claudeFound") : t("claudeNotFound"), h("span.pill", {}, claudeVersion || "—")),

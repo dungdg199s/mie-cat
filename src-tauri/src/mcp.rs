@@ -94,6 +94,13 @@ impl Backend for Internal {
         let mut list = tools::definitions();
         if let Value::Array(items) = &mut list {
             items.push(crate::permissions::definition());
+            if !pages_enabled() {
+                items.retain(|t| {
+                    !t.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|n| crate::page_tools::NAMES.contains(&n))
+                });
+            }
         }
         Ok(list)
     }
@@ -103,6 +110,22 @@ impl Backend for Internal {
             &json!({ "token": self.token, "tool": name, "args": args }),
         )
     }
+}
+
+/// Cài đặt "Mie tạo trang tương tác" (đọc thẳng settings.json: tiến trình này không chạy Tauri).
+/// Không đọc được → coi như bật (giống mặc định).
+fn pages_enabled() -> bool {
+    let Some(appdata) = std::env::var_os("APPDATA") else {
+        return true;
+    };
+    let path = PathBuf::from(appdata)
+        .join("com.miecat.app")
+        .join("settings.json");
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("pagesEnabled").and_then(Value::as_bool))
+        .unwrap_or(true)
 }
 
 /// App bên ngoài: token client; app quyết định tool nào được dùng.

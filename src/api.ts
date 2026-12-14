@@ -200,9 +200,13 @@ export interface Settings {
   theme: string;
   /** Reload add-ons automatically when their files change. */
   addonDevMode: boolean;
+  /** Mie makes interactive pages (page tools + prompt). */
+  pagesEnabled: boolean;
+  /** Model that writes pages from a brief: "haiku" or "same" (the chat's default model). */
+  pageModel: string;
 }
 
-let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie", catScale: 1, theme: "", addonDevMode: false };
+let mockSettings: Settings = { sound: true, volume: 0.7, breakMin: 45, autostart: false, language: "en", catSkin: "mie", catScale: 1, theme: "", addonDevMode: false, pagesEnabled: true, pageModel: "haiku" };
 const settingsListeners = new Set<(s: Settings) => void>();
 
 export const settingsApi = {

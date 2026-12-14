@@ -586,6 +586,7 @@ const BUILTIN_TOOLS = new Set(["Read", "Write", "Edit", "Glob", "Grep", "PowerSh
 function toolTitle(b: ToolBlock): string {
   const name = shortTool(b.name);
   if (b.undone) return t("undone", { s: b.summary ?? "" });
+  if (name === "create_page" && b.status === "running" && b.input.brief) return t("pageBuilding", { t: String(b.input.title ?? "") });
   const builtin = BUILTIN_TOOLS.has(name);
   if (b.status !== "running" && b.summary && !(builtin && b.status === "ok")) return b.summary;
   const i = b.input;

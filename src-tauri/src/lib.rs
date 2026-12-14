@@ -12,6 +12,7 @@ mod memory;
 mod office;
 mod page_templates;
 mod page_tools;
+mod page_writer;
 mod pages;
 mod permissions;
 mod public_mcp;

@@ -109,6 +109,11 @@ impl ChatState {
         &self.dir
     }
 
+    /// Thư mục cấu hình do app ghi (ngoài thư mục làm việc).
+    pub fn run_dir(&self) -> &Path {
+        &self.run_dir
+    }
+
     fn session_file(&self) -> PathBuf {
         self.dir.join(".mie-session")
     }
@@ -220,7 +225,7 @@ fn permission_settings() -> Value {
     })
 }
 
-fn no_window(cmd: &mut Command) {
+pub(crate) fn no_window(cmd: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -336,7 +341,14 @@ fn run_turn(
     // Hướng dẫn chính của Mie theo ngôn ngữ đang chọn (CLAUDE.md là ghi chú riêng của người dùng).
     let sys = state.run_dir.join("system.md");
     // Kèm trí nhớ hiện có (knowledge\index.md + danh sách skill), đọc lại mỗi lượt.
-    let prompt = format!("{}{}", system_prompt(), memory::prompt_block(&state.dir));
+    let pages_on = app
+        .try_state::<crate::settings::SettingsStore>()
+        .is_none_or(|s| s.get().pages_enabled);
+    let prompt = format!(
+        "{}{}",
+        crate::page_tools::filter_prompt(system_prompt(), pages_on),
+        memory::prompt_block(&state.dir)
+    );
     fs::write(&sys, prompt).map_err(|e| format!("Cannot write system prompt: {e}"))?;
     cmd.arg("--append-system-prompt-file").arg(&sys);
     if let Some(sid) = &resume {

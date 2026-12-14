@@ -31,6 +31,10 @@ pub struct Settings {
     pub theme: String,
     /// Chế độ dev cho người làm addon: sửa file trong thư mục addons thì addon tự nạp lại.
     pub addon_dev_mode: bool,
+    /// Mie tạo trang tương tác (tool trang + đoạn prompt). Tắt → bỏ cả hai.
+    pub pages_enabled: bool,
+    /// Model viết trang từ `brief`: "haiku" (mặc định, nhanh, rẻ) hoặc "same" (model chat mặc định).
+    pub page_model: String,
 }
 
 pub const CAT_SCALE_MIN: f32 = 0.6;
@@ -57,6 +61,8 @@ impl Default for Settings {
             cat_scale: 1.0,
             theme: String::new(),
             addon_dev_mode: false,
+            pages_enabled: true,
+            page_model: "haiku".into(),
         }
     }
 }

@@ -116,7 +116,8 @@ tự báo trang đang mở tải lại (giống dev mode của addon) nên `relo
      gọi `page.ready()`, lưu trạng thái qua `page.state`).
    - Đầu ra phải là một khối HTML; app lấy khối đầu tiên, kiểm tra cơ bản (có `<html`/`<body`, không `<script src`
      ngoài `/__page-sdk.js` và `/__lib/`), ghi `index.html`. Lỗi → trả lỗi cho Mie để Mie tự viết hoặc thử lại.
-   - Giới hạn thời gian 60 giây; thẻ trang hiện "Đang dựng trang…" trong lúc chờ.
+   - Giới hạn thời gian 90 giây (giai đoạn 4: nâng từ 60 vì "giống model chat" có thể là model chậm hơn); thẻ
+     tool hiện "Đang dựng trang …" trong lúc chờ. Prompt ở `src-tauri/page-writer/system.md`.
 3. Mie vẫn có thể tự sửa `index.html` sau đó (model chính, cho chỉnh nhỏ).
 
 ### Template đợt đầu
@@ -160,7 +161,7 @@ tạo; template mới hơn không đổi trang cũ.
    giai đoạn 4 (cùng mục chọn model nhẹ). Tool trang mặc định tắt với MCP công khai.
 3. ✅ **Template**: `table`, `chart`, `board` + `list_templates` + thư viện biểu đồ; test schema và hiển thị theme
    sáng / tối.
-4. **Model nhẹ**: `create_page` với `brief`, tiến trình Haiku, kiểm tra đầu ra, giới hạn thời gian, báo lỗi về Mie;
+4. ✅ **Model nhẹ**: `create_page` với `brief`, tiến trình Haiku, kiểm tra đầu ra, giới hạn thời gian, báo lỗi về Mie;
    lựa chọn model trong Cài đặt.
 5. **Danh sách trang + hoàn thiện**: mục "Trang" trong rail (mở lại, đổi tên, xoá), tài liệu, kiểm thử thật cả
    luồng (tạo → thao tác → gửi → Mie sửa → tải lại giữ trạng thái).
