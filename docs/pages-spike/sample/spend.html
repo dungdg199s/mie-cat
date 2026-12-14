@@ -1,0 +1,115 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; color: var(--fg, #222); background: var(--bg, #fff); }
+  h3 { margin: 0 0 8px; font-size: 15px; }
+  .chart { width: 100%; height: auto; display: block; }
+  .bar { fill: var(--accent, #4a7dff); cursor: pointer; transition: opacity .15s; }
+  .bar.dim { opacity: .35; }
+  .bar.sel { opacity: 1; stroke: var(--fg, #222); stroke-width: 1.5; }
+  .axis { font-size: 11px; fill: var(--muted, #888); }
+  .val { font-size: 10px; fill: var(--fg2, #555); }
+  .detail { margin-top: 10px; border: 1px solid var(--line, #ddd); border-radius: var(--radius, 8px); padding: 10px; }
+  .detail h4 { margin: 0 0 6px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed var(--line, #ddd); }
+  .row:last-child { border-bottom: 0; }
+  .row .bw { width: 100%; }
+  .muted { color: var(--muted, #888); font-size: 12px; }
+  .bar-mini { height: 6px; background: var(--accent-soft, #dde6ff); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar-mini > i { display: block; height: 100%; background: var(--accent, #4a7dff); }
+  button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius, 8px); background: var(--accent, #4a7dff); color: #fff; font-size: 13px; cursor: pointer; }
+  button:hover { filter: brightness(1.08); }
+</style></head>
+<body>
+  <main id="app"></main>
+  <script type="module">
+    import { page } from "/__page-sdk.js";
+
+    const saved = (await page.state.get()) ?? {};
+    let data = page.data ?? { months: [], unit: "" };
+    let selected = saved.selected ?? null;
+
+    const NS = "http://www.w3.org/2000/svg";
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fmt = (n) => Number(n).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+    const total = (m) => Object.values(m.items || {}).reduce((a, b) => a + Number(b || 0), 0);
+
+    function render() {
+      const app = document.getElementById("app");
+      const months = data.months || [];
+      const unit = data.unit || "";
+      if (selected !== null && selected >= months.length) selected = null;
+
+      const W = 340, H = 180, padL = 30, padB = 22, padT = 16;
+      const innerH = H - padB - padT;
+      const innerW = W - padL - 8;
+      const max = Math.max(1, ...months.map(total));
+      const slot = months.length ? innerW / months.length : innerW;
+      const barW = Math.min(44, slot * 0.6);
+
+      let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chi tiêu theo tháng">`;
+      // gridlines
+      for (let i = 0; i <= 4; i++) {
+        const v = (max * i) / 4;
+        const y = padT + innerH - (v / max) * innerH;
+        svg += `<line x1="${padL}" x2="${W - 8}" y1="${y}" y2="${y}" stroke="var(--line, #ddd)" stroke-width="0.5"/>`;
+        svg += `<text class="axis" x="${padL - 4}" y="${y + 3}" text-anchor="end">${fmt(v)}</text>`;
+      }
+      months.forEach((m, i) => {
+        const t = total(m);
+        const h = (t / max) * innerH;
+        const x = padL + i * slot + (slot - barW) / 2;
+        const y = padT + innerH - h;
+        const cls = ["bar", selected === null ? "" : i === selected ? "sel" : "dim"].join(" ").trim();
+        svg += `<rect class="${cls}" data-i="${i}" x="${x}" y="${y}" width="${barW}" height="${h}" rx="3" tabindex="0" role="button" aria-label="${esc(m.m)}: ${fmt(t)} ${esc(unit)}"/>`;
+        svg += `<text class="val" x="${x + barW / 2}" y="${y - 4}" text-anchor="middle">${fmt(t)}</text>`;
+        svg += `<text class="axis" x="${x + barW / 2}" y="${H - 6}" text-anchor="middle">${esc(m.m)}</text>`;
+      });
+      svg += `</svg>`;
+
+      let detail = `<div class="detail"><span class="muted">Bấm một cột để xem chi tiết theo danh mục.</span></div>`;
+      if (selected !== null && months[selected]) {
+        const m = months[selected];
+        const t = total(m) || 1;
+        const entries = Object.entries(m.items || {}).sort((a, b) => b[1] - a[1]);
+        const rows = entries.map(([k, v]) => `
+          <div class="row"><div class="bw">
+            <div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span class="mono">${fmt(v)} ${esc(unit)}</span></div>
+            <div class="bar-mini"><i style="width:${(Number(v) / t) * 100}%"></i></div>
+          </div></div>`).join("");
+        detail = `<div class="detail"><h4>${esc(m.m)} · tổng ${fmt(total(m))} ${esc(unit)}</h4>${rows || '<span class="muted">Không có dữ liệu.</span>'}</div>`;
+      }
+
+      app.innerHTML = `
+        <h3>Chi tiêu theo tháng${unit ? ` (${esc(unit)})` : ""}</h3>
+        ${months.length ? svg : '<p class="muted">Chưa có dữ liệu.</p>'}
+        ${detail}
+        <button id="ask">Hỏi Mie về tháng này</button>`;
+
+      app.querySelectorAll("rect[data-i]").forEach((el) => {
+        const pick = async () => {
+          const i = Number(el.dataset.i);
+          selected = selected === i ? null : i;
+          await page.state.set({ selected });
+          render();
+        };
+        el.addEventListener("click", pick);
+        el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+      });
+
+      document.getElementById("ask").addEventListener("click", () => {
+        const m = selected !== null ? months[selected] : null;
+        if (!m) {
+          page.send("Mình muốn hỏi về chi tiêu tháng này.", { months, unit });
+        } else {
+          page.send(`Hỏi về chi tiêu ${m.m}: tổng ${fmt(total(m))} ${unit}.`, { month: m, unit });
+        }
+      });
+    }
+
+    page.onData((d) => { data = d ?? data; if (selected !== null && selected >= (data.months || []).length) selected = null; render(); });
+
+    render();
+    page.ready();
+  </script>
+</body></html>

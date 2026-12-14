@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Page spike harness</title>
+<style>body{font:13px system-ui;margin:12px}#grid{display:grid;grid-template-columns:repeat(auto-fill,300px);gap:12px}
+figure{margin:0;border:1px solid #ccc;border-radius:8px;overflow:hidden}figcaption{padding:4px 8px;background:#f4f0ea;display:flex;justify-content:space-between}
+iframe{width:300px;height:300px;border:0;display:block}.ok{color:#2f7a46}.bad{color:#a8231a}</style>
+<h3>Page spike <span id="sum"></span></h3><div id="grid"></div>
+<script type="module">
+const only = new URLSearchParams(location.search).get("only");
+const ids = (await (await fetch("/api/pages")).json()).filter((i) => !only || i.endsWith("--" + only) || i === only).filter((i) => !new URLSearchParams(location.search).get("p") || new URLSearchParams(location.search).get("p").split(",").includes(i.split("--")[0]));
+const res = {}; const frames = new Map(); const states = {};
+for (const id of ids) {
+  const f = document.createElement("iframe"); if (!new URLSearchParams(location.search).has("nosandbox")) f.setAttribute("sandbox", "allow-scripts");
+  const fig = document.createElement("figure"); fig.innerHTML = `<figcaption><b>${id}</b><span id="s-${id}">…</span></figcaption>`;
+  fig.append(f); document.getElementById("grid").append(fig);
+  res[id] = { ready: null, errors: [], sends: [], start: performance.now() };
+  frames.set(f, id); f.src = `/pages/${id}/index.html`;
+}
+const dataOf = async (id) => { try { const r = await fetch(`/pages/${id}/data.json`); return r.ok ? await r.json() : null; } catch { return null; } };
+addEventListener("message", async (e) => {
+  const f = [...frames.keys()].find((x) => x.contentWindow === e.source); if (!f) return;
+  const id = frames.get(f), m = e.data, r = res[id]; if (m?.mie !== 1) return;
+  const reply = (result) => e.source.postMessage({ mie: 1, type: "reply", id: m.id, result }, "*");
+  if (m.type === "ready") r.ready ??= Math.round(performance.now() - r.start);
+  else if (m.type === "error") r.errors.push(m.message.slice(0, 300));
+  else if (m.type === "rpc") {
+    if (m.method === "init") reply({ data: await dataOf(id), theme: {} });
+    else if (m.method === "state.get") reply(states[id] ?? null);
+    else if (m.method === "state.set") { states[id] = m.params.value; reply(null); fetch("/api/results", { method: "POST", body: JSON.stringify({ res, states }, null, 1) }); }
+    else if (m.method === "send") { r.sends.push(m.params); reply(null); fetch("/api/results", { method: "POST", body: JSON.stringify({ res, states }, null, 1) }); }
+    else e.source.postMessage({ mie: 1, type: "reply", id: m.id, error: "unknown " + m.method }, "*");
+  }
+  const s = document.getElementById("s-" + id);
+  s.className = r.errors.length ? "bad" : r.ready != null ? "ok" : ""; s.textContent = (r.ready != null ? `ready ${r.ready}ms` : "no ready") + (r.errors.length ? ` · ${r.errors.length} err` : "");
+});
+setTimeout(async () => {
+  for (const [id, r] of Object.entries(res)) if (r.ready == null) document.getElementById("s-" + id).textContent = "NO READY" + (r.errors.length ? ` · ${r.errors.length} err` : "");
+  const ok = Object.values(res).filter((r) => r.ready != null && !r.errors.length).length;
+  document.getElementById("sum").textContent = `${ok}/${ids.length} ok`;
+  window.__results = res;
+  await fetch("/api/results", { method: "POST", body: JSON.stringify(res, null, 1) });
+}, only ? 600000 : 10000);
+</script>

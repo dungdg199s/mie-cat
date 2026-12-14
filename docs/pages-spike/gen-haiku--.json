@@ -1,0 +1,92 @@
+[
+ {
+  "id": "loan",
+  "secs": 20.1,
+  "rc": 0,
+  "cost": 0.00263721,
+  "out_tokens": 4948,
+  "api_ms": 19024,
+  "bytes": 6323
+ },
+ {
+  "id": "pomodoro",
+  "secs": 25.0,
+  "rc": 0,
+  "cost": 0.00320146,
+  "out_tokens": 6077,
+  "api_ms": 23878,
+  "bytes": 6440
+ },
+ {
+  "id": "quiz",
+  "secs": 9.0,
+  "rc": 0,
+  "cost": 0.0012608699999999999,
+  "out_tokens": 2192,
+  "api_ms": 7617,
+  "bytes": 5212
+ },
+ {
+  "id": "split",
+  "secs": 16.0,
+  "rc": 0,
+  "cost": 0.00228118,
+  "out_tokens": 4234,
+  "api_ms": 14496,
+  "bytes": 10342
+ },
+ {
+  "id": "palette",
+  "secs": 17.6,
+  "rc": 0,
+  "cost": 0.0022598899999999996,
+  "out_tokens": 4193,
+  "api_ms": 16283,
+  "bytes": 4314
+ },
+ {
+  "id": "week",
+  "secs": 23.2,
+  "rc": 0,
+  "cost": 0.00279143,
+  "out_tokens": 5257,
+  "api_ms": 21910,
+  "bytes": 5327
+ },
+ {
+  "id": "habits",
+  "secs": 23.3,
+  "rc": 0,
+  "cost": 0.00294575,
+  "out_tokens": 5565,
+  "api_ms": 22133,
+  "bytes": 5211
+ },
+ {
+  "id": "spend",
+  "secs": 20.1,
+  "rc": 0,
+  "cost": 0.00261799,
+  "out_tokens": 4907,
+  "api_ms": 19028,
+  "bytes": 5435
+ },
+ {
+  "id": "wheel",
+  "secs": 28.6,
+  "rc": 0,
+  "cost": 0.00375529,
+  "out_tokens": 7184,
+  "api_ms": 27385,
+  "bytes": 6840
+ },
+ {
+  "id": "signup",
+  "secs": 11.2,
+  "rc": 0,
+  "cost": 0.00161471,
+  "out_tokens": 2903,
+  "api_ms": 9920,
+  "bytes": 7157
+ }
+]

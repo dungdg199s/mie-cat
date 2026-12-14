@@ -1,7 +1,7 @@
 # Trang tương tác của Mie: kế hoạch
 
-> Trạng thái: **đã chốt yêu cầu, chưa code**. Viết ngày 2026-12-14 từ form làm rõ yêu cầu. Các quyết định ở mục
-> "Đã chốt" (cuối file).
+> Trạng thái: **giai đoạn 0 (thử trước) xong, chưa code trong app**. Viết ngày 2026-12-14 từ form làm rõ yêu
+> cầu. Kết quả thử ở mục "Kết quả giai đoạn 0"; các quyết định ở mục "Đã chốt" (cuối file).
 
 Khi yêu cầu cần tương tác (sửa bảng dữ liệu, xem biểu đồ, kéo việc giữa các cột…), Mie tạo nhanh một **trang**
 HTML. Trang hiện trong khung chat, chạy trong iframe sandbox, nói chuyện với Mie qua postMessage. Mie sửa file
@@ -46,8 +46,9 @@ pages\chi-tieu-q4\
 
 - Đường dẫn mới trong giao thức: `/pages/<id>/<path>` (file trang), `/__page/<id>` (khung HTML), `/__page-sdk.js`,
   `/__lib/<name>` (thư viện đóng gói sẵn), `/__ui.css` (đã có).
-- CSP của trang: chỉ `/pages/<id>/`, SDK trang, `/__lib/`; `connect-src 'none'`, không mạng, không iframe con,
-  không form gửi ra ngoài. Dùng lại `safe_relative` để chặn thoát thư mục (cả symlink / junction).
+- CSP của trang: chỉ `/pages/<id>/`, SDK trang, `/__lib/`, `/__ui.css`; script và style **cho phép inline**
+  (trang một file, đã thử: cần `'unsafe-inline'`; vẫn an toàn vì sandbox + không mạng); `connect-src 'none'`,
+  `frame-src 'none'`, không form gửi ra ngoài. Dùng lại `safe_relative` để chặn thoát thư mục (cả symlink / junction).
 - Iframe `sandbox="allow-scripts"` như addon: trang không gọi được Tauri, không đọc file khác.
 
 ### SDK của trang (`/__page-sdk.js`)
@@ -69,7 +70,8 @@ trang tự khai.
 
 ### Hiển thị
 
-- **Thẻ trang trong chat**: khi Mie mở trang, chat hiện một thẻ cao cố định (khoảng 320 px) chứa iframe, tên trang
+- **Thẻ trang trong chat**: khi Mie mở trang, chat hiện một thẻ cao cố định (khoảng 320 px), **rộng tối đa
+  khoảng 560 px** (giai đoạn 0: trang vẽ cho 360 px bị phóng to xấu ở khung chat rộng 914 px), chứa iframe, tên trang
   và 3 nút: **Phóng to** (trang chiếm cả khung chat, nút "← Chat" để quay lại), **Tách cửa sổ**, **Mở thư mục**.
 - **Tách cửa sổ**: dùng lại khung cửa sổ của addon app (`addon-app.ts`) với host trang. Trong lúc trang ở cửa sổ
   riêng, thẻ trong chat hiện "Đang mở ở cửa sổ riêng".
@@ -107,7 +109,9 @@ tự báo trang đang mở tải lại (giống dev mode của addon) nên `relo
    token, mở gần như ngay.
 2. Không vừa → `create_page` với `brief` (mô tả ngắn: trang làm gì, dữ liệu, nút nào gửi cho Mie). App chạy
    **một lượt** `claude -p` riêng:
-   - `--model haiku` (đặt được trong Cài đặt), không tool, `--setting-sources` rỗng, prompt hệ thống cố định gồm:
+   - `claude -p --model haiku --effort low --tools "" --setting-sources "" --strict-mcp-config
+     --no-session-persistence --system-prompt-file <prompt> --output-format json` (đã thử, chạy được; JSON trả cả
+     thời gian và chi phí). Model đặt được trong Cài đặt. Prompt hệ thống cố định gồm:
      khung HTML mẫu, `page-sdk.d.ts`, lớp CSS của `ui.css`, danh sách `/__lib/`, luật (một file, không mạng,
      gọi `page.ready()`, lưu trạng thái qua `page.state`).
    - Đầu ra phải là một khối HTML; app lấy khối đầu tiên, kiểm tra cơ bản (có `<html`/`<body`, không `<script src`
@@ -128,8 +132,11 @@ tạo; template mới hơn không đổi trang cũ.
 
 ### Thư viện đóng gói
 
-- Biểu đồ: một thư viện nhỏ đóng gói vào app, phục vụ qua `/__lib/` (chọn ở giai đoạn 0: uPlot ~50 KB hoặc
-  Chart.js ~200 KB, hoặc tự vẽ SVG cho 3 loại biểu đồ nếu đủ đẹp).
+- Biểu đồ: **Chart.js 4** (208 KB, 70 KB gzip) đóng gói vào app, phục vụ qua `/__lib/chart.umd.min.js`, dùng cho
+  template `chart`. Đã thử: chạy dưới CSP không `unsafe-eval`, có cột / đường / tròn. (uPlot 51 KB không có biểu đồ
+  tròn nên loại.)
+- Trang Haiku tự viết tự vẽ biểu đồ SVG khá tốt (giai đoạn 0), nên prompt của model nhẹ không cần thư viện; vẫn
+  liệt kê `/__lib/` để dùng khi cần.
 - Kéo thả kanban: viết tay bằng Pointer Events (không thêm thư viện).
 - Danh sách `/__lib/` được ghi trong prompt của model nhẹ; không có CDN.
 
@@ -140,7 +147,7 @@ tạo; template mới hơn không đổi trang cũ.
 
 ## Giai đoạn
 
-0. **Thử trước** (không vào app):
+0. ✅ **Thử trước** (không vào app; kết quả ở mục dưới):
    - Haiku viết trang từ khung + SDK: đo thời gian, tỉ lệ trang chạy được ngay, với 10 brief mẫu.
    - Kiểm tra `claude -p` có tham số effort / tắt tool / không nạp setting người dùng như dự định.
    - Chọn thư viện biểu đồ (kích thước, đẹp ở theme tối, chạy dưới CSP không `unsafe-eval`).
@@ -158,6 +165,55 @@ tạo; template mới hơn không đổi trang cũ.
    luồng (tạo → thao tác → gửi → Mie sửa → tải lại giữ trạng thái).
 
 Mỗi giai đoạn: clippy, test Rust / TS, build, thử thật bằng MCP bridge như các phase trước.
+
+## Kết quả giai đoạn 0
+
+Thử ngày 2026-12-14; file thử (prompt, SDK, 10 brief, script, harness, một trang mẫu) ở `docs/pages-spike/`.
+
+**Model nhẹ viết trang** (10 brief khác template: máy tính trả góp, pomodoro, quiz, chia tiền nhóm, bảng màu,
+lịch tuần, thói quen 30 ngày, biểu đồ chi tiêu, vòng quay, form đăng ký; chạy 5 song song):
+
+| Cấu hình | Trung vị / tối đa | Chi phí 10 trang | Chạy được trong app |
+|---|---|---|---|
+| Haiku, `--effort low` | **10,7 s** / 24,6 s | **$0,018** | 10/10 |
+| Haiku, effort mặc định | 20,1 s / 28,6 s | $0,025 | 10/10 |
+| Sonnet, `--effort low` | 14,6 s / 29,2 s | $0,33 | 10/10 |
+
+- "Chạy được": nạp trong iframe sandbox + CSP như thiết kế, **trong WebView2 của app**, gọi `page.ready()` (60–170
+  ms), không lỗi JS, không vi phạm CSP. 30/30 trang đạt.
+- Chất lượng Haiku low nhìn ổn: đúng theme (dùng biến CSS của `ui.css`), tiếng Việt đúng, bố cục gọn ở 300–360 px.
+- Thao tác thật (bấm cột biểu đồ, chọn đáp án quiz, tick thói quen, "Hỏi Mie về tháng này"): `page.state.set`
+  lưu đúng JSON gọn, `page.send` gửi câu + dữ liệu hợp lý (ví dụ tháng 11 kèm các khoản).
+- **Chốt mặc định: Haiku + effort low** (nhanh nhất, rẻ nhất, đủ tốt). Sonnet là lựa chọn trong Cài đặt.
+
+**Phát hiện cho các giai đoạn sau:**
+- CSP trang cần `'unsafe-inline'` cho script / style (trang một file).
+- SDK chờ host trả `init` (top-level await): host phải trả ngay khi iframe nạp, không thì trang trắng.
+- SDK đẩy lỗi JS, promise bị từ chối và vi phạm CSP về host: dùng cho thẻ "trang lỗi" và nút "Nhờ Mie sửa".
+- Trang vẽ cho 360 px bị phóng to xấu ở khung chat rộng (SVG theo `viewBox`): giới hạn bề rộng thẻ (~560 px) và
+  dặn model nhẹ giữ cỡ chữ cố định, vẽ SVG theo kích thước khung.
+- Click giả lập của MCP bridge không lọt vào iframe lồng nhau; thử thao tác trong app ở giai đoạn sau cần click
+  thật (computer use) hoặc móc thử nghiệm riêng. Khung trình duyệt của Claude không chạy script trong iframe
+  sandbox nạp bằng `src` (không liên quan app; WebView2 chạy bình thường).
+- Bàn phím trong iframe (focus, Tab) chưa thử được bằng công cụ; thử tay ở giai đoạn 1.
+
+## Cần kiểm tra
+
+Những điểm giai đoạn 0 chưa kiểm được bằng công cụ, phải thử khi làm (đánh dấu khi xong):
+
+- [ ] Bàn phím trong iframe của thẻ chat: bấm vào trang thì gõ được, Tab đi trong trang, bấm ra ngoài thì ô chat
+      nhận lại focus; phím tắt của launcher (Esc, Ctrl+Shift+Space) vẫn chạy khi focus đang ở trong trang.
+- [ ] Click / kéo thả thật trong iframe ở WebView2 (kanban kéo thẻ, lịch tuần kéo chọn ô), cả khi thẻ đang nằm
+      trong vùng chat cuộn.
+- [ ] Cuộn chuột: cuộn trong trang không kéo theo cả khung chat khi trang chưa tới cuối, và ngược lại.
+- [ ] Thẻ rộng tối đa ~560 px trông ổn ở launcher nhỏ và lớn; phóng to (cả khung chat) và cửa sổ riêng vẽ lại
+      đúng kích thước.
+- [ ] Trang tải lại (Mie sửa file, watcher) giữ được trạng thái qua `state.json`.
+- [ ] Theme sáng / tối / theme addon: trang đổi màu theo khi người dùng đổi theme lúc trang đang mở.
+- [ ] Host không trả `init` (lỗi) → thẻ hiện lỗi thay vì trắng mãi; trang không gọi `ready()` trong 10 giây →
+      thẻ báo lỗi.
+- [ ] Hai bản cùng một trang (thẻ cũ + thẻ mới, hoặc thẻ + cửa sổ) không cùng chạy.
+- [ ] Đường dẫn thoát thư mục (`..`, symlink / junction trong `pages\`) bị chặn ở giao thức.
 
 ## Rủi ro
 
