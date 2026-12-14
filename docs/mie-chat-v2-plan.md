@@ -1,6 +1,6 @@
 # Mie chat v2: nghiên cứu và đề xuất
 
-> Trạng thái: **giai đoạn 1–5 đã làm, giai đoạn 6 chưa làm** (xem mục "Việc chưa làm"). Viết ngày 2026-12-13; các
+> Trạng thái: **giai đoạn 1–6 đã làm** (giai đoạn 6 còn phải thử bằng lượt chat thật, xem mục "Việc chưa làm"). Viết ngày 2026-12-13; các
 > quyết định ở mục "Đã chốt" (cuối file).
 
 ## Hiện trạng
@@ -133,7 +133,12 @@ Chỉ dùng thứ **hệ điều hành có sẵn**, không cài thêm (whisper.c
    SAPI) chỉ có gói en-US và Windows không có gói tiếng Việt cho loại này. Voice typing của Windows 11 (Win+H) thì có
    tiếng Việt (qua mạng), nên chọn cách này: nút 🎤 focus ô chat rồi gửi Win+H (`SendInput`), Windows gõ chữ vào ô để
    người dùng sửa trước khi gửi. Ngôn ngữ theo ngôn ngữ nhập đang chọn của Windows.
-6. ⏳ **Mie tự viết addon** (chưa làm, xem mục "Việc chưa làm").
+6. ✅ **Mie tự viết addon** (đã làm, `addon_dev.rs`): tool `addon_guide` (quy trình + `docs/addons.md` +
+   `mie-sdk.d.ts`, nạp khi cần), `create_addon` (khung từ mẫu, đánh dấu addon "của mình" trong `addons.json` `own`),
+   `check_addon` (lỗi manifest, file, quyền thiếu, `editable`, lỗi lúc chạy app / gadget báo qua `addon_error`). Mie
+   ghi bằng Write / Edit của Claude Code: `permissions::decide` → `addon_dev::write_decision`: chỉ khi chế độ dev bật,
+   chỉ addon `own` (cài từ zip đè lên / gỡ thì bỏ dấu), không file ẩn, tối đa 512 KB; mỗi lần ghi một thẻ duyệt có
+   nội dung (Edit thì trước / sau). Tool không có trong MCP công khai.
 
 Ví dụ "báo cáo tài chính từ doc.xlsx" chạy được từ hết giai đoạn 4: đọc file, hỏi lại chỗ chưa rõ, xuất báo cáo,
 lưu skill. Lần sau chỉ cần "làm báo cáo tháng này".
@@ -162,14 +167,16 @@ an toàn có thể bật sẵn: cần chốt khi làm).
 Mục tiêu: người dùng nói "làm cho tôi gadget đếm ngược tới Tết" thì Mie tạo (hoặc sửa) addon và thấy kết quả ngay nhờ
 hot reload đã có.
 
-- [ ] Quyền ghi `addons\<id>\`: chỉ khi chế độ dev addon đang bật; mỗi lần ghi qua thẻ duyệt (mở rộng
+- [x] Quyền ghi `addons\<id>\`: chỉ khi chế độ dev addon đang bật; mỗi lần ghi qua thẻ duyệt (mở rộng
       `permissions.rs`, hiện đang từ chối mọi lần ghi ngoài thư mục làm việc). Không cho ghi vào addon cài từ zip
       của người khác, chỉ addon do Mie / người dùng tạo.
-- [ ] Cho Mie biết cách viết addon: manifest v2, các loại (app, gadget, skin, theme), SDK (`mie-sdk.d.ts`, `ui.css`),
+- [x] Cho Mie biết cách viết addon: manifest v2, các loại (app, gadget, skin, theme), SDK (`mie-sdk.d.ts`, `ui.css`),
       quyền addon, ví dụ có sẵn (`.mie-examples.json`). Có thể là một skill dựng sẵn hoặc tài liệu nạp khi cần.
-- [ ] Tool tạo khung addon (dùng lại `addon_create`) và kiểm tra manifest sau khi Mie ghi, báo lỗi để Mie tự sửa.
-- [ ] Addon mới vẫn cần người dùng cấp quyền trong trang Addon như bình thường (Mie không tự cấp).
-- [ ] Prompt 4 ngôn ngữ, tài liệu, thử thật: tạo gadget mới, sửa gadget có sẵn, từ chối thẻ duyệt.
+- [x] Tool tạo khung addon (dùng lại `addon_create`) và kiểm tra manifest sau khi Mie ghi, báo lỗi để Mie tự sửa.
+- [x] Addon mới vẫn cần người dùng cấp quyền trong trang Addon như bình thường (Mie không tự cấp).
+- [x] Prompt 4 ngôn ngữ, tài liệu; thử qua bridge: tạo khung, chặn addon mẫu / file ẩn / ngoài thư mục, thẻ duyệt hiện
+      nội dung, từ chối thì file không đổi, lỗi lúc chạy tới `check_addon`.
+- [ ] Thử bằng lượt chat thật: Mie tạo gadget mới, sửa gadget đó lần hai, người dùng từ chối một thẻ.
 
 Rủi ro: Mie ghi được code chạy trong app (addon chạy trong iframe sandbox, nhưng vẫn gọi được API theo quyền đã
 cấp), nên thẻ duyệt phải hiện rõ file và nội dung ghi; nội dung đọc từ web / file không được tự biến thành addon.

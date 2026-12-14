@@ -35,6 +35,9 @@ pub struct State {
     pub granted: BTreeMap<String, BTreeSet<String>>,
     /// Các bản gadget đang mở (khôi phục khi mở lại app), theo thứ tự tạo.
     pub gadgets: Vec<GadgetRef>,
+    /// Addon tạo trong Mie (nút "Tạo addon mới" hoặc Mie tạo): Mie được sửa (chế độ dev + thẻ duyệt).
+    /// Addon cài từ zip / addon mẫu không có ở đây.
+    pub own: BTreeSet<String>,
 }
 
 /// Một bản gadget: addon `id`, số thứ tự `n` (dữ liệu ở `addon-data\<id>\instances\<n>\`).

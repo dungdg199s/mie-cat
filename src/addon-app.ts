@@ -25,7 +25,7 @@ const maxBtn = document.querySelector<HTMLButtonElement>("#tb-max")!;
 const closeBtn = document.querySelector<HTMLButtonElement>("#tb-close")!;
 
 function log(msg: string) {
-  if (inTauri) invoke("js_log", { msg: `app "${id}": ${msg}` }).catch(() => {});
+  if (inTauri) invoke("addon_error", { id, msg }).catch(() => {});
   else console.log(msg);
 }
 

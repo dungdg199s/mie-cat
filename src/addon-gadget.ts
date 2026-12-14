@@ -38,7 +38,7 @@ const post = (msg: Record<string, unknown>) => frame?.contentWindow?.postMessage
 
 function log(msg: string) {
   const where = `gadget "${id}" #${params.get("n") ?? "?"}`;
-  if (inTauri) invoke("js_log", { msg: `${where}: ${msg}` }).catch(() => {});
+  if (inTauri) invoke("addon_error", { id, msg: `${where}: ${msg}` }).catch(() => {});
   else console.log(where, msg);
 }
 

@@ -4,7 +4,8 @@
 //! muốn xin phép mới tới đây:
 //! - Đọc trong thư mục app (tasks.json, addon...): cho luôn, chỉ đọc.
 //! - Đọc chỗ khác trên máy: thẻ duyệt. Đã duyệt thì cả thư mục / file đó được đọc tiếp tới hết phiên.
-//! - Ghi ra ngoài thư mục làm việc: từ chối. Dữ liệu của app phải sửa qua tool `mie`.
+//! - Ghi ra ngoài thư mục làm việc: từ chối. Dữ liệu của app phải sửa qua tool `mie`. Riêng file addon tạo
+//!   trong Mie: chế độ dev + thẻ duyệt mỗi lần ghi (`addon_dev::write_decision`).
 //! - PowerShell (luật `ask` trong `--settings` nên lệnh nào cũng tới đây): thẻ duyệt, ghi rõ lệnh.
 //! - Tool khác: thẻ duyệt.
 //!
@@ -150,6 +151,14 @@ pub fn decide(app: &AppHandle, args: &Value) -> Value {
             }
         }
         "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => {
+            if let Some(r) =
+                crate::addon_dev::write_decision(app, tool, str_of("file_path"), &input)
+            {
+                return match r {
+                    Ok(()) => allow(&input),
+                    Err(m) => deny(m),
+                };
+            }
             let dir = work.to_string_lossy();
             deny(
                 tr!(en: "Mie can only write inside its own folder ({dir}). Save results to outputs\\ there. Change tasks, events, schedules and add-ons with the mie tools, never by editing their files.", vi: "Mie chỉ được ghi trong thư mục của mình ({dir}). Lưu kết quả vào outputs\\ trong đó. Việc, sự kiện, lịch chạy và addon thì sửa bằng tool mie, không sửa file của chúng.", zh: "Mie 只能在自己的文件夹({dir})里写入。结果请保存到其中的 outputs\\。任务、事件、计划和扩展要用 mie 工具修改,不要直接改它们的文件。", ja: "Mie は自分のフォルダー({dir})の中にしか書き込めません。結果はその中の outputs\\ に保存してください。タスク・予定・スケジュール・アドオンは mie のツールで変更し、ファイルを直接編集しないでください。"),

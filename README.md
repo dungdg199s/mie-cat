@@ -35,6 +35,8 @@ Built with **Tauri 2 + TypeScript**. Interface available in **English**, **Tiế
 - **Interactive pages** — when an answer is something to click or fill in (table, chart, checklist board,
   calculator, quiz…), Mie shows a small page right in the chat, from a template or written by a fast model in
   seconds. Buttons on the page can send the result back to Mie. See [docs/pages.md](docs/pages.md).
+- **Mie writes add-ons** — with add-on Dev mode on, ask "make me a countdown gadget" and Mie builds it,
+  checks it and opens it; every file it writes needs your OK on an approval card.
 - **You stay in control** — Mie can only run a command after you click **Allow** on an approval card.
   Claude Code's own file-editing and shell tools are disabled.
 - **Multilingual** — interface and Mie's replies follow the language picked in Settings.

@@ -1,3 +1,4 @@
+mod addon_dev;
 mod addon_tools;
 mod addons;
 mod approval;
@@ -614,6 +615,7 @@ pub fn run() {
             pages::page_window,
             pages::page_windows,
             pages::page_rename,
+            addon_dev::addon_error,
             pages::page_delete,
         ])
         .setup(|app| {

@@ -118,6 +118,10 @@ impl Default for Config {
 
 impl Config {
     pub fn tool_on(&self, name: &str) -> bool {
+        // Viết addon chỉ dành cho Mie trong app (cần Write / Edit + thẻ duyệt trong chat).
+        if crate::addon_dev::NAMES.contains(&name) {
+            return false;
+        }
         self.tools
             .get(name)
             .copied()
@@ -436,6 +440,7 @@ fn info(app: &AppHandle) -> Info {
         .into_iter()
         .flatten()
         .filter_map(|t| t.get("name").and_then(Value::as_str))
+        .filter(|n| !crate::addon_dev::NAMES.contains(n))
         .map(|n| ToolInfo {
             name: n.to_string(),
             on: cfg.tool_on(n),

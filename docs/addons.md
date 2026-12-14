@@ -24,6 +24,14 @@ folder for you.
 `mie-sdk.d.ts` in the add-ons folder describes the whole SDK. Add
 `/// <reference path="../mie-sdk.d.ts" />` at the top of your JS file to get autocomplete in VS Code.
 
+## Asking Mie to make one
+
+With **Settings → Add-ons → Dev mode** on, you can ask Mie in the chat, e.g. "make me a gadget counting down to
+Tết". Mie creates the add-on from a starter (`create_addon`), writes its files, checks them (`check_addon`, which
+also returns errors from the running gadget / app) and opens it. Every file Mie writes is shown on an approval
+card with its content first. Mie can only change add-ons created in Mie (by itself or with **New add-on**), never
+the examples or add-ons installed from a zip, and it cannot grant permissions: you do that on the Add-ons page.
+
 ## Folder layout
 
 ```

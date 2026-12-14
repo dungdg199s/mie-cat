@@ -716,6 +716,7 @@ pub fn uninstall_addon(app: AppHandle, id: String, keep_data: bool) -> Result<()
     update_state(&app, |s| {
         s.disabled.remove(&id);
         s.granted.remove(&id);
+        s.own.remove(&id);
     })?;
     notify_changed(&app, vec![id], false);
     Ok(())
@@ -1004,6 +1005,8 @@ pub fn addon_install_confirm(
         .cloned()
         .collect();
     update_state(&app, |s| {
+        // Cài từ zip (đè lên) thì không còn là addon của mình.
+        s.own.remove(&id);
         // Quyền cũ không còn khai báo thì bỏ.
         if let Some(g) = s.granted.get_mut(&id) {
             g.retain(|x| perms.contains(x));
@@ -1129,9 +1132,19 @@ pub(crate) fn fold_ascii(s: &str) -> String {
         .collect()
 }
 
-/// Tạo thư mục addon mới từ mẫu (`kind`: skin | app | theme), trả về id.
+/// Tạo thư mục addon mới từ mẫu (`kind`: skin | app | gadget | theme), trả về id.
 #[tauri::command]
 pub fn addon_create(app: AppHandle, kind: String, name: String) -> Result<String, String> {
+    create_from_template(&app, &kind, &name)
+}
+
+/// Addon tạo trong Mie (Mie được sửa khi bật chế độ dev).
+pub fn is_own(app: &AppHandle, id: &str) -> bool {
+    load_state(app).own.contains(id)
+}
+
+pub fn create_from_template(app: &AppHandle, kind: &str, name: &str) -> Result<String, String> {
+    let app = app.clone();
     let files = TEMPLATES
         .iter()
         .find(|(k, _)| *k == kind)
@@ -1160,6 +1173,9 @@ pub fn addon_create(app: AppHandle, kind: String, name: String) -> Result<String
             .replace("__ID__", &id);
         fs::write(target.join(file), text).map_err(|e| e.to_string())?;
     }
+    update_state(&app, |s| {
+        s.own.insert(id.clone());
+    })?;
     notify_changed(&app, vec![id.clone()], false);
     Ok(id)
 }
