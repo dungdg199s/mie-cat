@@ -539,7 +539,7 @@ kbd {
 
 /* ---------- Màn công cụ ---------- */
 .tool-head {
-  height: 72px;
+  height: 64px;
   flex: none;
   display: flex;
   align-items: center;
@@ -1485,8 +1485,8 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
@@ -1508,8 +1508,19 @@ kbd {
 }
 
 .tab .count {
+  position: static;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: none;
   font-size: 12px;
+  font-weight: 500;
+  line-height: inherit;
   color: var(--muted);
+}
+
+.tab .count:empty {
+  display: none;
 }
 
 .skin-tile.off .skin-preview,
@@ -2314,4 +2325,131 @@ body.dropping #view-chat .messages {
   max-width: 420px;
   height: 30px;
   font-size: 14px;
+}
+
+/* ---------- Nút: một chuẩn cho mọi màn hình ----------
+   .btn       nút chữ 32 px (việc chính của màn hình, hộp thoại, form)
+   .btn.small nút chữ 26 px (trong thẻ, dòng)
+   .ibtn      nút icon 28 px, icon 16 px, có tooltip (việc phụ: thư mục, tải lại, cửa sổ, menu…)
+   .mini      như .ibtn (tên cũ trong danh sách) */
+.btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.btn.small {
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.btn.link {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.ibtn,
+.mini {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ibtn svg,
+.mini svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ibtn:hover,
+.mini:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.ibtn:focus-visible,
+.mini:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ibtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+}
+
+.ibtn.danger:hover,
+.mini.danger:hover {
+  color: var(--err);
+}
+
+.ibtn.on {
+  color: var(--accent);
+}
+
+/* .mini có chữ (ví dụ "Bấm lần nữa để xoá") thì rộng theo chữ. */
+.mini.armed {
+  width: auto;
+  padding: 0 8px;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+/* Nhóm nút ở đầu màn hình công cụ: icon phụ trước, nút chữ chính sau. */
+.tool-head .head-actions {
+  gap: 6px;
+}
+
+.tool-head .head-actions .ibtn + .btn,
+.tool-head .head-actions .ibtn + .more-menu + .btn {
+  margin-left: 4px;
+}
+
+.chat-head .head-actions .ibtn {
+  width: 32px;
+  height: 32px;
+}
+
+.chat-head .head-actions .ibtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Menu "⋯" của thẻ addon. */
+.more-menu > summary.ibtn {
+  list-style: none;
+}
+
+.more-menu > summary.ibtn::-webkit-details-marker {
+  display: none;
 }

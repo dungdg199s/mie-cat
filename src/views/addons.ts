@@ -15,7 +15,7 @@ import {
 import { createCat, type CatAction, type CatView, type SkinInfo } from "../cat";
 import { SKIN_BASE } from "../cat/plugin";
 import { getLang } from "../i18n";
-import { h, openDialogIn, switchEl, toast, type DialogButton } from "../ui";
+import { h, ICON, iconBtn, openDialogIn, switchEl, toast, type DialogButton } from "../ui";
 import { at, fmtBytes, permissionBundles, type AKey } from "./addons-i18n";
 
 type Tab = AddonType;
@@ -305,7 +305,7 @@ function moreMenu(a: AddonInfo): HTMLElement {
         }, label),
       ),
     );
-  details.append(h("summary.btn", {}, at("more")), menu);
+  details.append(h("summary.ibtn", { title: at("more"), "aria-label": at("more"), html: ICON.more }), menu);
   details.addEventListener("toggle", () => {
     if (details.open) placeMenu(details, menu);
   });
@@ -349,8 +349,9 @@ function manageRow(a: AddonInfo): HTMLElement {
         .catch(fail);
     }),
   );
-  if (a.settings.length && !a.error && a.type !== "gadget") row.append(h("button.btn", { type: "button", onclick: () => settingsDialog(a).catch(fail) }, at("settings")));
-  if (a.permissions.some((p) => p !== "storage" && p !== "notify")) row.append(h("button.btn", { type: "button", onclick: () => permissionsDialog(a) }, at("permissions")));
+  if (a.settings.length && !a.error && a.type !== "gadget") row.append(iconBtn(ICON.settings, at("settings"), () => settingsDialog(a).catch(fail)));
+  if (a.permissions.some((p) => p !== "storage" && p !== "notify"))
+    row.append(iconBtn(ICON.shield, at("permissions"), () => permissionsDialog(a), a.missingGrants.length ? ".on" : ""));
   row.append(moreMenu(a));
   return row;
 }
@@ -407,7 +408,7 @@ function renderActions() {
   }
   const row = h("div.inline.wrap");
   for (const a of list) {
-    row.append(h("button.btn", {
+    row.append(h("button.btn.small", {
       type: "button",
       onclick: () => {
         skinsApi.action(a.id);
@@ -446,7 +447,7 @@ function skinTile(id: string, label: string, sub: string, a?: AddonInfo): HTMLEl
   );
   if (a) el.append(notes(a));
   if (runs) {
-    el.append(h("button.btn.use", { type: "button", onclick: () => (a ? use(a) : useSkin(id, label)).catch(fail) }, at("use")));
+    el.append(h("button.btn.small.use", { type: "button", onclick: () => (a ? use(a) : useSkin(id, label)).catch(fail) }, at("use")));
     const info: SkinInfo | undefined = a ? { id, name: a.name, author: a.author, version: a.version, description: a.description, width: a.width, height: a.height } : undefined;
     const view = createCat(stage, id, info, {
       lang: getLang(),
@@ -485,12 +486,12 @@ function card(a: AddonInfo, primary?: HTMLElement): HTMLElement {
 
 function renderThemes() {
   const list = h("div.addon-list");
-  const defUse = h("button.btn.use", { type: "button", onclick: () => useTheme("").catch(fail) }, currentTheme ? at("use") : at("inUse"));
+  const defUse = h("button.btn.small.use", { type: "button", onclick: () => useTheme("").catch(fail) }, currentTheme ? at("use") : at("inUse"));
   defUse.disabled = !currentTheme;
   list.append(h(`div.addon-card${currentTheme ? "" : ".current"}`, {}, h("div.addon-card-head", {}, h("div.addon-icon.blank"), h("div.grow", {}, h("div.skin-name", {}, at("themeDefault")), h("div.item-sub", {}, at("themeDefaultDesc"))), defUse)));
   for (const a of addons.filter((x) => x.type === "theme")) {
     const inUse = a.id === currentTheme;
-    const btn = h(`button.btn.use${inUse ? "" : ".primary"}`, { type: "button", onclick: () => use(a).catch(fail) }, inUse ? at("inUse") : at("use"));
+    const btn = h(`button.btn.small.use${inUse ? "" : ".primary"}`, { type: "button", onclick: () => use(a).catch(fail) }, inUse ? at("inUse") : at("use"));
     btn.disabled = inUse || !a.enabled || !!a.error;
     list.append(card(a, btn));
   }
@@ -506,7 +507,7 @@ function renderApps() {
         "div.addon-list",
         {},
         ...mine.map((a) => {
-          const btn = h("button.btn.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("open"));
+          const btn = h("button.btn.small.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("open"));
           btn.disabled = !a.enabled || !!a.error;
           return card(a, btn);
         }),
@@ -545,7 +546,7 @@ function renderGadgets() {
         "div.addon-list",
         {},
         ...mine.map((a) => {
-          const btn = h("button.btn.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("addToDesktop"));
+          const btn = h("button.btn.small.primary", { type: "button", onclick: () => use(a).catch(fail) }, at("addToDesktop"));
           btn.disabled = !a.enabled || !!a.error;
           const c = card(a, btn);
           const row = copiesRow(a);
@@ -645,10 +646,14 @@ export function init(el: HTMLElement) {
       "header.tool-head",
       {},
       h("div.tool-title", {}, h("h1", {}, at("title")), subEl),
-      h("button.btn", { type: "button", onclick: () => load().then(() => toast(at("reloaded"))) }, at("reload")),
-      h("button.btn", { type: "button", onclick: () => openDir() }, at("openDir")),
-      h("button.btn", { type: "button", onclick: createDialog }, at("create")),
-      h("button.btn.primary", { type: "button", onclick: () => fileInput.click() }, at("install")),
+      h(
+        "div.head-actions",
+        {},
+        iconBtn(ICON.reload, at("reload"), () => load().then(() => toast(at("reloaded")))),
+        iconBtn(ICON.folder, at("openDir"), () => openDir()),
+        h("button.btn", { type: "button", onclick: createDialog }, at("create")),
+        h("button.btn.primary", { type: "button", onclick: () => fileInput.click() }, at("install")),
+      ),
       fileInput,
     ),
     tabsEl,

@@ -79,9 +79,11 @@
               <div class="name">Mie</div>
               <div class="sub"><span id="chat-dot" class="dot"></span><span id="chat-sub"></span></div>
             </div>
-            <button id="chat-dir" class="btn" data-i18n="openSessionDir"></button>
-            <button id="chat-compact" class="btn" data-i18n="compact" data-i18n-title="compactTitle"></button>
-            <button id="chat-new" class="btn" data-i18n="newSession"></button>
+            <div class="head-actions">
+              <button id="chat-dir" type="button" class="ibtn" data-i18n-title="openSessionDir" data-i18n-aria="openSessionDir"></button>
+              <button id="chat-compact" type="button" class="ibtn" data-i18n-title="compactTitle" data-i18n-aria="compact"></button>
+              <button id="chat-new" type="button" class="ibtn" data-i18n-title="newSession" data-i18n-aria="newSession"></button>
+            </div>
           </header>
           <div id="messages" class="messages" aria-live="polite"></div>
           <form id="composer" class="composer">

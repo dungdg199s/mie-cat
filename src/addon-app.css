@@ -37,11 +37,11 @@ body {
 }
 
 .titlebar {
-  height: 34px;
+  height: 30px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding-left: 10px;
   background: var(--rail);
   border-bottom: 1px solid var(--line);
@@ -49,19 +49,21 @@ body {
 }
 
 .app-icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   pointer-events: none;
 }
 
 .app-name {
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .app-sub {
   color: var(--muted);
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -78,7 +80,7 @@ body {
 }
 
 .tb-btn {
-  width: 44px;
+  width: 38px;
   height: 100%;
   display: grid;
   place-items: center;
@@ -89,8 +91,8 @@ body {
 }
 
 .tb-btn svg {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.3;

@@ -20,7 +20,7 @@ import { play } from "./sound";
 import { parseTask } from "./timeparse";
 import { applyDom, dateShort, t, syncLanguage, type Key } from "./i18n";
 import { settingsApi } from "./api";
-import { $, ago, CAT, esc, formatDue, h, ICON, matches, norm, setToast, toast, when } from "./ui";
+import { $, ago, CAT, esc, formatDue, h, ICON, iconBtn, matches, norm, setToast, toast, when } from "./ui";
 import * as todoView from "./views/todo";
 import * as eventsView from "./views/events";
 import * as schedulesView from "./views/schedules";
@@ -737,18 +737,23 @@ function livePageMsg(id: string): PageMsg | undefined {
   return undefined;
 }
 
+function setExpandBtn(b: HTMLButtonElement, expanded: boolean) {
+  b.innerHTML = expanded ? ICON.minimize : ICON.maximize;
+  b.title = b.ariaLabel = t(expanded ? "pageBack" : "pageExpand");
+}
+
 function setExpanded(m: PageMsg | null) {
   if (expandedPage === m) return;
   const prev = expandedPage && pageCards.get(expandedPage);
   if (prev) {
     prev.el.classList.remove("expanded");
-    prev.expand.textContent = t("pageExpand");
+    setExpandBtn(prev.expand, false);
   }
   expandedPage = m;
   const card = m && pageCards.get(m);
   if (card) {
     card.el.classList.add("expanded");
-    card.expand.textContent = t("pageBack");
+    setExpandBtn(card.expand, true);
     card.view?.focus();
   } else if (prev) prev.el.scrollIntoView({ block: "nearest" });
 }
@@ -768,7 +773,7 @@ function pageCard(m: PageMsg): HTMLElement {
   const id = m.info.id;
   const body = h("div.page-body");
   const title = h("span.page-title", { title: m.info.title }, m.info.title);
-  const expand = h("button.btn.small", { type: "button", onclick: () => setExpanded(expandedPage === m ? null : m) }, t("pageExpand"));
+  const expand = iconBtn(ICON.maximize, t("pageExpand"), () => setExpanded(expandedPage === m ? null : m));
   const el = h(
     "div.page-card",
     { "data-page": id },
@@ -777,9 +782,13 @@ function pageCard(m: PageMsg): HTMLElement {
       {},
       title,
       h("span.grow"),
-      expand,
-      h("button.btn.small", { type: "button", onclick: () => pagesApi.openWindow(id).catch((e) => toast(String(e))) }, t("pageWindow")),
-      h("button.btn.small", { type: "button", onclick: () => pagesApi.reveal(id).catch((e) => toast(String(e))) }, t("pageFolder")),
+      h(
+        "div.head-actions",
+        {},
+        expand,
+        iconBtn(ICON.window, t("pageWindow"), () => pagesApi.openWindow(id).catch((e) => toast(String(e)))),
+        iconBtn(ICON.folder, t("pageFolder"), () => pagesApi.reveal(id).catch((e) => toast(String(e)))),
+      ),
     ),
     body,
   ) as HTMLElement;
@@ -1237,6 +1246,9 @@ chatApi.info().then((i) => {
 });
 sendBtn.innerHTML = ICON.send;
 $("#attach-btn").innerHTML = ICON.clip;
+$("#chat-dir").innerHTML = ICON.folder;
+$("#chat-compact").innerHTML = ICON.compact;
+$("#chat-new").innerHTML = ICON.newChat;
 $("#mic-btn").innerHTML = ICON.mic;
 refresh();
 showView("search");

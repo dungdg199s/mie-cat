@@ -116,7 +116,22 @@ export const ICON = {
   back: svg('<path d="M15 6l-6 6 6 6"/>'),
   expand: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M13 10l2 2-2 2"/>'),
   collapse: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M15 10l-2 2 2 2"/>'),
+  /** Phóng to / thu nhỏ (thẻ trang). */
+  maximize: svg('<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>'),
+  minimize: svg('<path d="M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5"/>'),
+  reload: svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),
+  more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
+  shield: svg('<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>'),
+  /** Gọn phiên (nén hội thoại). */
+  compact: svg('<path d="M4 6h16M4 18h16M12 9v6M9 12l3 3 3-3"/>'),
+  /** Phiên chat mới. */
+  newChat: svg('<path d="M20 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5.5"/><path d="M15 4h5v5M20 4l-8 8"/>'),
 };
+
+/** Nút icon chuẩn (28 px, tooltip = nhãn). `cls`: thêm lớp, ví dụ ".danger". */
+export function iconBtn(icon: string, label: string, onclick: (e: MouseEvent) => unknown, cls = ""): HTMLButtonElement {
+  return h(`button.ibtn${cls}`, { type: "button", title: label, "aria-label": label, html: icon, onclick }) as HTMLButtonElement;
+}
 
 /** Công tắc bật/tắt (button role=switch). */
 export function switchEl(on: boolean, label: string, onToggle: (on: boolean) => void): HTMLButtonElement {

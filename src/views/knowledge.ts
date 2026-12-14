@@ -1,7 +1,7 @@
 // Trang "Kiến thức": xem, sửa, xoá trí nhớ của Mie (knowledge\*.md và skills\<tên>\...).
 import { chatApi, memoryApi, type MemoryList } from "../api";
 import { t } from "../i18n";
-import { h, toast } from "../ui";
+import { h, ICON, iconBtn, toast } from "../ui";
 
 let data: MemoryList = { dir: "", knowledge: [], skills: [] };
 let listEl: HTMLElement;
@@ -214,7 +214,7 @@ export function init(section: HTMLElement) {
       "header.tool-head",
       {},
       h("div.tool-title", {}, h("h1", {}, t("kTitle")), subEl),
-      h("button.btn", { type: "button", onclick: () => chatApi.openDir() }, t("kOpenFolder")),
+      iconBtn(ICON.folder, t("kOpenFolder"), () => chatApi.openDir()),
     ),
     h("div.mem-body", {}, listEl, editorEl),
   );
