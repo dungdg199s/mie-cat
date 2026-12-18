@@ -88,12 +88,13 @@
           </header>
           <div id="messages" class="messages" aria-live="polite"></div>
           <form id="composer" class="composer">
+            <div id="suggest" class="suggest" role="listbox" data-i18n-aria="sgLabel" hidden></div>
             <div id="attach-row" class="attach-row" hidden></div>
             <div class="composer-box">
               <button id="attach-btn" type="button" class="attach-btn" data-i18n-title="attach" data-i18n-aria="attach"></button>
               <input id="attach-input" type="file" multiple hidden />
               <label for="msg" class="sr-only" data-i18n="msgLabel"></label>
-              <input id="msg" autocomplete="off" data-i18n-placeholder="msgPlaceholder" />
+              <textarea id="msg" rows="1" autocomplete="off" spellcheck="false" data-i18n-placeholder="msgPlaceholder" aria-autocomplete="list" aria-controls="suggest"></textarea>
               <button id="mic-btn" type="button" class="attach-btn" data-i18n-title="voiceTyping" data-i18n-aria="voiceTyping"></button>
               <button id="send" type="submit" class="send" data-i18n-aria="send"></button>
             </div>

@@ -28,7 +28,7 @@ import * as settingsView from "./views/settings";
 import * as addonsView from "./views/addons";
 import * as knowledgeView from "./views/knowledge";
 import * as pagesView from "./views/pages";
-import { addonsApi, attachApi, pagesApi, parseThemeVars, schemeOf, type Attachment, type Json, type PageInfo } from "./api";
+import { addonsApi, attachApi, memoryApi, pagesApi, parseThemeVars, schemeOf, type Attachment, type Json, type MemorySkill, type PageInfo } from "./api";
 import { mountPage, sendText, type PageView } from "./page-host";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -540,7 +540,7 @@ type Msg =
 const messages: Msg[] = [];
 let busy = false;
 const messagesEl = $<HTMLDivElement>("#messages");
-const msgInput = $<HTMLInputElement>("#msg");
+const msgInput = $<HTMLTextAreaElement>("#msg");
 const sendBtn = $<HTMLButtonElement>("#send");
 
 const toolLabel = (name: string) => {
@@ -947,7 +947,7 @@ function openChat(text: string, autoSend: boolean) {
   showView("chat");
   if (autoSend && text) send(text);
   else {
-    msgInput.value = text;
+    setMsg(text);
     msgInput.focus();
     msgInput.setSelectionRange(text.length, text.length);
   }
@@ -1111,8 +1111,171 @@ $<HTMLFormElement>("#composer").addEventListener("submit", (e) => {
     return;
   }
   const text = msgInput.value;
-  msgInput.value = "";
+  setMsg("");
   send(text);
+});
+
+// ---------- Ô nhập: nhiều dòng + gợi ý ----------
+const MSG_MAX_H = 160;
+/** Ô nhập tự giãn theo nội dung, tối đa MSG_MAX_H rồi cuộn. */
+function fitMsg() {
+  msgInput.style.height = "auto";
+  const h = Math.min(msgInput.scrollHeight, MSG_MAX_H);
+  msgInput.style.height = `${h}px`;
+  msgInput.style.overflowY = msgInput.scrollHeight > MSG_MAX_H ? "auto" : "hidden";
+}
+function setMsg(text: string) {
+  msgInput.value = text;
+  fitMsg();
+  updateSuggest();
+}
+
+// Gợi ý chỉ mở khi ô nhập bắt đầu bằng "/" (một từ, chưa có khoảng trắng): lệnh của app + skill của Mie.
+type Suggestion = { name: string; icon: string; title: string; what: string; kind?: string; run?: () => void; fill?: string };
+const suggestEl = $<HTMLDivElement>("#suggest");
+let suggestions: Suggestion[] = [];
+let sgSel = 0;
+/** Giá trị ô nhập lúc người dùng bấm Esc: giữ đóng tới khi gõ khác đi. */
+let sgDismissed: string | null = null;
+let skills: MemorySkill[] | null = null;
+
+const loadSkills = () =>
+  memoryApi.list().then((l) => {
+    skills = l.skills;
+    if (!suggestEl.hidden) updateSuggest();
+  }, () => void (skills = []));
+memoryApi.onChanged(() => void loadSkills());
+
+function allSuggestions(): Suggestion[] {
+  const view = (name: string, icon: string, v: View, title: Key, what: Key): Suggestion =>
+    ({ name, icon, title: t(title), what: t(what), run: () => showView(v) });
+  const out: Suggestion[] = [];
+  if (busy) out.push({ name: "stop", icon: ICON.stop, title: t("stop"), what: t("sgStopWhat"), run: () => void chatApi.stop() });
+  out.push(
+    { name: "new", icon: ICON.newChat, title: t("cNewChat"), what: t("cNewChatWhat"), run: () => confirmNewSession() },
+    { name: "compact", icon: ICON.compact, title: t("compact"), what: t("compactTitle"), run: () => confirmCompact() },
+    { name: "folder", icon: ICON.folder, title: t("openSessionDir"), what: t("cSessionDirWhat"), run: () => void chatApi.openDir() },
+    view("todo", ICON.task, "todo", "navTodo", "cTodoWhat"),
+    view("events", ICON.event, "events", "navEvents", "cEventWhat"),
+    view("schedules", ICON.schedule, "schedules", "navSchedules", "cScheduleWhat"),
+    view("pages", ICON.page, "pages", "navPages", "navPagesFull"),
+    view("knowledge", ICON.file, "knowledge", "navKnowledge", "navKnowledgeFull"),
+    view("settings", ICON.settings, "settings", "navSettings", "cSettingsWhat"),
+  );
+  for (const sk of skills ?? [])
+    out.push({ name: sk.dir, icon: ICON.cmd, title: sk.name, what: sk.description, kind: t("sgSkill"), fill: t("sgUseSkill", { n: sk.name }) });
+  return out;
+}
+
+function updateSuggest() {
+  const v = msgInput.value;
+  const m = /^\/([^\s/]*)$/.exec(v);
+  if (!m || v === sgDismissed) return closeSuggest();
+  sgDismissed = null;
+  if (skills === null) void loadSkills();
+  const q = norm(m[1]);
+  const all = allSuggestions();
+  const list = q ? all.filter((s) => norm(s.name).startsWith(q)) : all;
+  if (q) list.push(...all.filter((s) => !list.includes(s) && (norm(s.name).includes(q) || matches(s.title, [q]))));
+  const keep = suggestions[sgSel]?.name;
+  suggestions = list;
+  sgSel = Math.max(0, list.findIndex((s) => s.name === keep));
+  if (!list.length) return closeSuggest();
+  renderSuggest();
+}
+
+function renderSuggest() {
+  suggestEl.replaceChildren(
+    ...suggestions.map((s, i) =>
+      h(
+        "div.sg-item" + (i === sgSel ? ".sel" : ""),
+        {
+          role: "option",
+          id: `sg-${i}`,
+          "aria-selected": i === sgSel ? "true" : "false",
+          // mousedown: giữ focus ở ô nhập.
+          onmousedown: (e: MouseEvent) => {
+            e.preventDefault();
+            sgSel = i;
+            pickSuggest(true);
+          },
+          onmousemove: () => {
+            if (sgSel === i) return;
+            sgSel = i;
+            renderSuggest();
+          },
+        },
+        h("span.sg-icon", { html: s.icon }),
+        h("span.sg-name", {}, `/${s.name}`),
+        h("span.sg-title", {}, s.title),
+        h("span.sg-what", {}, s.what),
+        s.kind ? h("span.sg-kind", {}, s.kind) : null,
+      ),
+    ),
+    h("div.sg-keys", {}, t("sgKeys")),
+  );
+  suggestEl.hidden = false;
+  msgInput.setAttribute("aria-expanded", "true");
+  msgInput.setAttribute("aria-activedescendant", `sg-${sgSel}`);
+  suggestEl.querySelector(".sg-item.sel")?.scrollIntoView({ block: "nearest" });
+}
+
+function closeSuggest() {
+  suggestions = [];
+  sgSel = 0;
+  suggestEl.hidden = true;
+  suggestEl.replaceChildren();
+  msgInput.setAttribute("aria-expanded", "false");
+  msgInput.removeAttribute("aria-activedescendant");
+}
+
+/** `run`: Enter/bấm chuột → chạy lệnh; Tab → chỉ điền chữ vào ô nhập. */
+function pickSuggest(run: boolean) {
+  const s = suggestions[sgSel];
+  if (!s) return;
+  if (s.fill !== undefined) setMsg(s.fill);
+  else if (run && s.run) {
+    setMsg("");
+    s.run();
+  } else setMsg(`/${s.name}`);
+  msgInput.focus();
+  const n = msgInput.value.length;
+  msgInput.setSelectionRange(n, n);
+}
+
+msgInput.addEventListener("input", () => {
+  fitMsg();
+  updateSuggest();
+});
+msgInput.addEventListener("blur", () => closeSuggest());
+
+msgInput.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (!suggestEl.hidden && suggestions.length) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = suggestions.length;
+      sgSel = (sgSel + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+      renderSuggest();
+      return;
+    }
+    if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      e.preventDefault();
+      pickSuggest(e.key === "Enter");
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      sgDismissed = msgInput.value;
+      closeSuggest();
+      return;
+    }
+  }
+  // Enter gửi, Shift+Enter xuống dòng.
+  if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    $<HTMLFormElement>("#composer").requestSubmit();
+  }
 });
 
 // ---------- Đính kèm: 📎, dán, kéo thả ----------
