@@ -192,7 +192,7 @@ declare module "/__sdk.js" {
     readonly system: SystemApi;
     /** Needs "battery". Null if unknown. */
     battery(): Promise<Battery | null>;
-    /** https only, only domains in "network:<domain>", no redirects, 1 MB, 30 a minute. */
+    /** https only, only domains in "network:<domain>" (or any with "network:*"), no CORS needed, no redirects, 1 MB, 30 a minute. */
     fetch(url: string, opts?: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string }): Promise<FetchResult>;
     readonly mie: MieDataApi;
   }

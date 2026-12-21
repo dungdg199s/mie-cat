@@ -3,7 +3,7 @@
 //! ```text
 //! pages\<id>\
 //!   page.json    {"title", "template"?, "created", "modified"}
-//!   index.html   trang (nạp trong iframe sandbox, CSP chặn mạng)
+//!   index.html   trang (nạp trong iframe sandbox; mạng / iframe ngoài theo cài đặt `pagesWeb`)
 //!   data.json    dữ liệu Mie đưa vào (trang đọc qua `page.data`)
 //!   state.json   trạng thái người dùng tạo ra (trang gọi `page.state.set`, host ghi)
 //! ```
@@ -61,17 +61,30 @@ pub fn page_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(d)
 }
 
-/// CSP của trang `id`: chỉ file của trang, SDK, `ui.css`, thư viện đóng gói; không mạng, không iframe con.
-/// Trang là một file HTML nên cho phép script / style inline (an toàn nhờ sandbox + không mạng).
-pub fn page_csp(id: &str) -> String {
+/// CSP của trang `id`: file của trang, SDK, `ui.css`, thư viện đóng gói. `web` (cài đặt "Trang dùng
+/// internet", mặc định bật): thêm mọi nguồn https (fetch / ảnh / script / font / media) và iframe tới
+/// web ngoài; tắt thì không mạng, không iframe con. Script / style inline được phép (trang một file);
+/// trang vẫn nằm trong iframe sandbox (origin rỗng) nên không gọi được Tauri hay API của app.
+pub fn page_csp(id: &str, web: bool) -> String {
     let own = format!("{ORIGIN}/pages/{id}/");
     let lib = format!("{ORIGIN}/__lib/");
+    let (net, connect, frame) = if web {
+        (" https:", "https: wss:", "https:")
+    } else {
+        ("", "'none'", "'none'")
+    };
     format!(
-        "default-src 'none'; script-src {ORIGIN}/__page-sdk.js {lib} {own} 'unsafe-inline'; \
-         style-src {ORIGIN}/__ui.css {lib} {own} 'unsafe-inline'; img-src {own} data: blob:; \
-         font-src {own}; media-src {own} blob:; connect-src 'none'; frame-src 'none'; \
+        "default-src 'none'; script-src {ORIGIN}/__page-sdk.js {lib} {own} 'unsafe-inline'{net}; \
+         style-src {ORIGIN}/__ui.css {lib} {own} 'unsafe-inline'{net}; img-src {own} data: blob:{net}; \
+         font-src {own}{net}; media-src {own} blob:{net}; connect-src {connect}; frame-src {frame}; \
          worker-src 'none'; base-uri 'none'; form-action 'none'"
     )
+}
+
+/// Cài đặt "Trang dùng internet".
+fn web_allowed(app: &AppHandle) -> bool {
+    app.try_state::<crate::settings::SettingsStore>()
+        .is_none_or(|s| s.get().pages_web)
 }
 
 /// `/pages/<id>/<path>` (`rest` = `<id>/<path>`).
@@ -109,7 +122,7 @@ pub fn serve(app: &AppHandle, rest: &str) -> Response<Cow<'static, [u8]>> {
         mime_of(&cf)
     };
     let mut r = respond(StatusCode::OK, mime, bytes);
-    if let Ok(v) = page_csp(id).parse() {
+    if let Ok(v) = page_csp(id, web_allowed(app)).parse() {
         r.headers_mut().insert("Content-Security-Policy", v);
     }
     r
@@ -435,10 +448,20 @@ mod tests {
 
     #[test]
     fn csp_blocks_network() {
-        let c = page_csp("x");
+        let c = page_csp("x", false);
         assert!(c.contains("connect-src 'none'"));
         assert!(c.contains("frame-src 'none'"));
+        assert!(!c.contains("https:"));
         assert!(c.contains(&format!("{ORIGIN}/pages/x/")));
+    }
+
+    #[test]
+    fn csp_opens_web_when_allowed() {
+        let c = page_csp("x", true);
+        assert!(c.contains("connect-src https: wss:"));
+        assert!(c.contains("frame-src https:"));
+        assert!(c.contains("img-src http://miecat.localhost/pages/x/ data: blob: https:"));
+        assert!(c.contains("worker-src 'none'"));
     }
 
     #[test]

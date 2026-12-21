@@ -92,6 +92,8 @@ const en = {
   pClipboard: "Write to your clipboard",
   pSystem: "Read system information (CPU, memory, disk, network, battery)",
   pNetwork: "Connect to the internet: {d}",
+  pFrames: "Show websites inside it: {d}",
+  pAny: "any website",
   pMie: "Read your Mie data: {d}",
   pMieTasks: "to-dos",
   pMieEvents: "events",
@@ -191,6 +193,8 @@ const vi: Dict = {
   pClipboard: "Ghi vào clipboard",
   pSystem: "Đọc thông tin hệ thống (CPU, RAM, ổ đĩa, mạng, pin)",
   pNetwork: "Kết nối Internet tới: {d}",
+  pFrames: "Hiện trang web bên trong: {d}",
+  pAny: "mọi trang web",
   pMie: "Đọc dữ liệu Mie: {d}",
   pMieTasks: "việc cần làm",
   pMieEvents: "sự kiện",
@@ -288,6 +292,8 @@ const zh: Dict = {
   pClipboard: "写入剪贴板",
   pSystem: "读取系统信息(CPU、内存、磁盘、网络、电池)",
   pNetwork: "连接互联网:{d}",
+  pFrames: "在其中显示网站:{d}",
+  pAny: "任何网站",
   pMie: "读取你的 Mie 数据:{d}",
   pMieTasks: "待办",
   pMieEvents: "日程",
@@ -385,6 +391,8 @@ const ja: Dict = {
   pClipboard: "クリップボードへの書き込み",
   pSystem: "システム情報の読み取り(CPU、メモリ、ディスク、ネットワーク、バッテリー)",
   pNetwork: "インターネット接続: {d}",
+  pFrames: "中にウェブサイトを表示: {d}",
+  pAny: "すべてのサイト",
   pMie: "Mie のデータの読み取り: {d}",
   pMieTasks: "タスク",
   pMieEvents: "予定",
@@ -405,8 +413,14 @@ export function permissionBundles(perms: string[]): string[] {
   const out: string[] = [];
   if (perms.includes("clipboard")) out.push(at("pClipboard"));
   if (perms.includes("system") || perms.includes("battery")) out.push(at("pSystem"));
-  const domains = perms.filter((p) => p.startsWith("network:")).map((p) => p.slice(8));
-  if (domains.length) out.push(at("pNetwork", { d: domains.join(", ") }));
+  const domains = (prefix: string) => {
+    const d = perms.filter((p) => p.startsWith(prefix)).map((p) => p.slice(prefix.length));
+    return d.includes("*") ? at("pAny") : d.join(", ");
+  };
+  const net = domains("network:");
+  if (net) out.push(at("pNetwork", { d: net }));
+  const frames = domains("frame:");
+  if (frames) out.push(at("pFrames", { d: frames }));
   const mie = [perms.includes("mie:tasks") && at("pMieTasks"), perms.includes("mie:events") && at("pMieEvents")].filter(Boolean);
   if (mie.length) out.push(at("pMie", { d: mie.join(", ") }));
   return out;

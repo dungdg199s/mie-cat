@@ -381,7 +381,9 @@ Calling an API without permission fails with `PermissionDenied`.
 |---|---|---|
 | `clipboard` | `this.clipboard.write()` | ✅ |
 | `system`, `battery` | CPU, memory, disk, network, battery | ✅ apps, gadgets |
-| `network:<domain>` | `this.fetch()` to that domain (HTTPS) | ✅ apps, gadgets |
+| `network:<domain>` | Reach that domain over HTTPS: `this.fetch()`, and also the browser's `fetch()`, images, scripts, styles, fonts and media | ✅ apps, gadgets, skins |
+| `frame:<domain>` | Show pages of that domain (HTTPS) in an `<iframe>` | ✅ apps, gadgets, skins |
+| `network:*`, `frame:*` | The same for any HTTPS domain (the user sees "any website"; ask only if you need it) | ✅ |
 | `mie:tasks`, `mie:events` | Read Mie's to-dos and events | ✅ apps, gadgets |
 
 ## Themes
@@ -434,9 +436,14 @@ onPet() {
 Add-ons run in a sandboxed frame so that an add-on from someone else can't harm your computer:
 
 - No access to Mie's data, Tauri, Claude or the file system; only the SDK above.
-- **No direct network**: scripts, styles, images, fonts, sounds and the browser's `fetch()` can only
-  reach the add-on's own folder. Remote URLs are blocked; apps and gadgets use `this.fetch()` with a
-  `network:<domain>` permission instead.
+- **Network only by permission**: without permissions, scripts, styles, images, fonts, sounds, `fetch()`
+  and iframes can only reach the add-on's own folder. A granted `network:<domain>` opens that HTTPS
+  domain to the browser (`fetch()`, `<img>`, `<script>`, …) and to `this.fetch()`; a granted
+  `frame:<domain>` lets an `<iframe>` show it. `*` instead of a domain means any domain. The add-on
+  must be reopened after the user grants a permission.
+- The frame has an empty origin, so the browser's `fetch()` only reads APIs that send
+  `Access-Control-Allow-Origin: *`; use `this.fetch()` for the others. Embedded sites run sandboxed too
+  (no cookies, no popups) and many sites refuse to be embedded at all.
 - `alert()`, popups, forms and navigation are blocked.
 - Errors are shown on the Add-ons page, and Mie falls back to the default cat if a skin can't load.
 

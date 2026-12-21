@@ -61,13 +61,17 @@ fn valid_domain(d: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-')
 }
 
-/// Quyền hợp lệ: storage, notify, clipboard, system, battery, mie:tasks, mie:events, network:<domain>.
+/// Quyền hợp lệ: storage, notify, clipboard, system, battery, mie:tasks, mie:events,
+/// network:<domain> (internet tới domain đó), frame:<domain> (iframe tới domain đó); `*` = mọi domain.
 pub fn valid_permission(p: &str) -> bool {
     match p {
         "storage" | "notify" | "clipboard" | "system" | "battery" | "mie:tasks" | "mie:events" => {
             true
         }
-        _ => p.strip_prefix("network:").is_some_and(valid_domain),
+        _ => p
+            .strip_prefix("network:")
+            .or_else(|| p.strip_prefix("frame:"))
+            .is_some_and(|d| d == "*" || valid_domain(d)),
     }
 }
 
@@ -454,12 +458,15 @@ mod tests {
 
     #[test]
     fn permissions_are_checked() {
-        let ok = r#"{"manifestVersion":2,"type":"gadget","permissions":["storage","network:api.open-meteo.com","system","system"]}"#;
+        let ok = r#"{"manifestVersion":2,"type":"gadget","permissions":["storage","network:api.open-meteo.com","system","system","network:*","frame:www.youtube.com","frame:*"]}"#;
         let m = parse(ok, "g").unwrap();
-        assert_eq!(m.permissions.len(), 3);
+        assert_eq!(m.permissions.len(), 6);
         for bad in [
             "fs",
             "network:",
+            "frame:",
+            "frame:http://x.com",
+            "network:*.x.com",
             "network:http://x.com",
             "network:localhost",
         ] {

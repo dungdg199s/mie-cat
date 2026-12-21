@@ -33,6 +33,8 @@ pub struct Settings {
     pub addon_dev_mode: bool,
     /// Mie tạo trang tương tác (tool trang + đoạn prompt). Tắt → bỏ cả hai.
     pub pages_enabled: bool,
+    /// Trang của Mie được dùng internet (fetch, ảnh, script https) và nhúng iframe tới web ngoài.
+    pub pages_web: bool,
     /// Model viết trang từ `brief`: "haiku" (mặc định, nhanh, rẻ) hoặc "same" (model chat mặc định).
     pub page_model: String,
 }
@@ -62,6 +64,7 @@ impl Default for Settings {
             theme: String::new(),
             addon_dev_mode: false,
             pages_enabled: true,
+            pages_web: true,
             page_model: "haiku".into(),
         }
     }

@@ -149,8 +149,8 @@ pub fn extract_html(text: &str) -> Option<String> {
     (t.starts_with('<') && t.to_ascii_lowercase().contains("<html")).then(|| t.to_string())
 }
 
-/// Kiểm tra cơ bản: là trang, dùng SDK, gọi ready, script ngoài chỉ từ `/__page-sdk.js` hoặc `/__lib/`.
-/// (CSP vẫn chặn mạng; đây là để báo lỗi sớm cho Mie thay vì một thẻ trắng.)
+/// Kiểm tra cơ bản: là trang, dùng SDK, gọi ready, script ngoài chỉ từ `/__page-sdk.js`, `/__lib/` hoặc
+/// https (CDN; CSP chỉ cho khi bật "Trang dùng internet"). Để báo lỗi sớm cho Mie thay vì một thẻ trắng.
 pub fn check(html: &str) -> Result<(), String> {
     let low = html.to_ascii_lowercase();
     if !low.contains("<body") && !low.contains("<html") {
@@ -167,9 +167,9 @@ pub fn check(html: &str) -> Result<(), String> {
         let tag = &rest[i..tag_end];
         if let Some(s) = tag.find("src=") {
             let v = tag[s + 4..].trim_start_matches(['"', '\'']);
-            if !(v.starts_with("/__page-sdk.js") || v.starts_with("/__lib/")) {
+            if !(v.starts_with("/__page-sdk.js") || v.starts_with("/__lib/") || v.starts_with("https://")) {
                 return Err(format!(
-                    "The written page loads an outside script ({}); pages have no network",
+                    "The written page loads a script that is not https or bundled ({})",
                     &tag[s..].chars().take(80).collect::<String>()
                 ));
             }
@@ -199,7 +199,9 @@ mod tests {
         let ok = r#"<html><head><script src="/__lib/chart.umd.min.js"></script></head><body><script type="module">import { page } from "/__page-sdk.js"; page.ready();</script></body></html>"#;
         assert!(check(ok).is_ok());
         let cdn = ok.replace("/__lib/chart.umd.min.js", "https://cdn.x/chart.js");
-        assert!(check(&cdn).unwrap_err().contains("outside script"));
+        assert!(check(&cdn).is_ok());
+        let http = ok.replace("/__lib/chart.umd.min.js", "http://cdn.x/chart.js");
+        assert!(check(&http).unwrap_err().contains("not https"));
         assert!(check("<html><body>hi</body></html>").is_err());
         assert!(check("just text page.ready /__page-sdk.js").is_err());
     }

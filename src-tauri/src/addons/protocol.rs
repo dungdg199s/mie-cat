@@ -8,8 +8,10 @@
 //!   `/__ui.css` bộ giao diện dùng chung, `/__lib/<name>` thư viện đóng gói cho trang (Chart.js)
 //!
 //! Bảo mật: addon chạy trong iframe sandbox (origin rỗng, không gọi được Tauri). CSP của trang addon
-//! chỉ cho nạp SDK và file trong chính thư mục addon đó, cấm mọi kết nối mạng ra ngoài; đường dẫn
-//! file bị chặn không cho thoát ra ngoài thư mục addon (kể cả qua symlink / junction).
+//! chỉ cho nạp SDK và file trong chính thư mục addon đó; mạng ra ngoài (https) chỉ tới domain trong
+//! quyền `network:<domain>` và iframe chỉ tới domain trong `frame:<domain>` mà người dùng đã cấp
+//! (`*` = mọi domain). Đường dẫn file bị chặn không cho thoát ra ngoài thư mục addon (kể cả qua
+//! symlink / junction).
 
 use std::borrow::Cow;
 use std::fs;
@@ -48,13 +50,34 @@ pub(crate) fn not_found() -> Response<Cow<'static, [u8]>> {
     respond(StatusCode::NOT_FOUND, "text/plain", b"not found".to_vec())
 }
 
-/// CSP cho trang chạy addon `id`: chỉ SDK + thư mục của addon đó.
-pub fn frame_csp(id: &str) -> String {
+/// Nguồn CSP (https) cho các quyền `<prefix><domain>` trong `perms`; `*` → mọi nguồn https.
+fn web_sources(perms: &[String], prefix: &str) -> String {
+    let mut out = String::new();
+    for d in perms.iter().filter_map(|p| p.strip_prefix(prefix)) {
+        if d == "*" {
+            return " https:".into();
+        }
+        out.push_str(&format!(" https://{d}"));
+    }
+    out
+}
+
+/// CSP cho trang chạy addon `id`: SDK + thư mục của addon đó, cộng domain trong các quyền
+/// `network:` (fetch / ảnh / script / style / font / media) và `frame:` (iframe) đã cấp (`granted`).
+pub fn frame_csp(id: &str, granted: &[String]) -> String {
     let own = format!("{ORIGIN}/addons/{id}/ {ORIGIN}/skins/{id}/");
+    let net = web_sources(granted, "network:");
+    let frames = web_sources(granted, "frame:");
+    let frame_src = if frames.is_empty() {
+        " 'none'".to_string()
+    } else {
+        frames
+    };
     format!(
-        "default-src 'none'; script-src {ORIGIN}/__sdk.js {ORIGIN}/__boot/{id}.js {own}; \
-         style-src {ORIGIN}/__sdk/ui.css {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own}; media-src {own} blob:; \
-         connect-src {own}; base-uri 'none'; form-action 'none'"
+        "default-src 'none'; script-src {ORIGIN}/__sdk.js {ORIGIN}/__boot/{id}.js {own}{net}; \
+         style-src {ORIGIN}/__sdk/ui.css {own} 'unsafe-inline'{net}; img-src {own} data: blob:{net}; \
+         font-src {own}{net}; media-src {own} blob:{net}; connect-src {own}{net}; frame-src{frame_src}; \
+         base-uri 'none'; form-action 'none'"
     )
 }
 
@@ -125,9 +148,19 @@ pub fn handle(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Cow<'stat
     }
     if let Some(id) = path.strip_prefix("__frame/") {
         // Chỉ addon chạy code và đang bật mới có trang.
-        if super::runnable(app, id).is_none() {
+        let Some((_, m)) = super::runnable(app, id) else {
             return not_found();
-        }
+        };
+        let granted = super::load_state(app)
+            .granted
+            .get(id)
+            .cloned()
+            .unwrap_or_default();
+        let perms: Vec<String> = m
+            .permissions
+            .into_iter()
+            .filter(|p| granted.contains(p))
+            .collect();
         let html = format!(
             "<!doctype html><html><head><meta charset=\"utf-8\"><style>html,body{{margin:0;height:100%;\
              overflow:hidden;background:transparent}}#root{{position:absolute;inset:0}}</style>\
@@ -139,7 +172,7 @@ pub fn handle(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Cow<'stat
             "text/html; charset=utf-8",
             html.into_bytes(),
         );
-        if let Ok(v) = frame_csp(id).parse() {
+        if let Ok(v) = frame_csp(id, &perms).parse() {
             r.headers_mut().insert("Content-Security-Policy", v);
         }
         return r;
@@ -199,9 +232,22 @@ mod tests {
 
     #[test]
     fn csp_is_scoped_to_the_addon() {
-        let c = frame_csp("ginger");
+        let c = frame_csp("ginger", &[]);
         assert!(c.contains("connect-src http://miecat.localhost/addons/ginger/ "));
         assert!(c.contains("script-src http://miecat.localhost/__sdk.js"));
         assert!(!c.contains("script-src http://miecat.localhost;"));
+        assert!(c.contains("frame-src 'none'"));
+        assert!(!c.contains("https:"));
+    }
+
+    #[test]
+    fn csp_follows_network_and_frame_permissions() {
+        let p = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let c = frame_csp("w", &p(&["system", "network:api.x.com", "frame:www.youtube.com"]));
+        assert!(c.contains("skins/w/ https://api.x.com; frame-src https://www.youtube.com;"));
+        assert!(c.contains("img-src http://miecat.localhost/addons/w/ http://miecat.localhost/skins/w/ data: blob: https://api.x.com;"));
+        let c = frame_csp("w", &p(&["network:a.com", "network:*", "frame:*"]));
+        assert!(c.contains("connect-src http://miecat.localhost/addons/w/ http://miecat.localhost/skins/w/ https:;"));
+        assert!(c.contains("frame-src https:;"));
     }
 }

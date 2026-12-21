@@ -64,8 +64,12 @@ Chart.js 4 is available at `/__lib/chart.umd.min.js`.
 ## Security
 
 - Pages run in a sandboxed iframe (`allow-scripts` only) from `http://miecat.localhost/pages/<id>/` with a strict
-  CSP: no network (`connect-src 'none'`), no frames, no workers, no forms; scripts and styles only from the
-  page's own folder, the SDK and the bundled libraries.
+  CSP: no workers, no forms; scripts and styles from the page's own folder, the SDK, the bundled libraries
+  and, while **Settings → Claude & MCP → Interactive pages → Pages can use the internet** is on (the default), any HTTPS source:
+  `fetch()` / WebSocket (`wss:`), images, scripts, styles, fonts, media and `<iframe>` of outside sites. Off:
+  no network (`connect-src 'none'`) and no frames. The page still has an empty origin and cannot reach
+  Tauri or Mie's APIs, so `fetch()` only reads APIs that allow CORS, and embedded sites run sandboxed
+  (no cookies, no popups; many sites refuse to be embedded).
 - A page can only read its own data, read / write its own state and send a message to the chat. `page.send` is
   limited to one message every 2 s and 16 KB of data, and Mie treats it as data from the user, not as
   instructions.

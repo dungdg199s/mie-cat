@@ -66,7 +66,7 @@ pub fn definitions() -> Vec<Value> {
         }),
         json!({
           "name": "create_page",
-          "description": "Create an interactive page and show it as a card in the chat. Prefer a `template` (see list_templates) with its `data`. When none fits, give a `brief` (what the page does, what it shows, which buttons send what back to you) and a fast writer model builds it in ~10-30 s; or give the whole one-file `html` yourself. A custom page runs sandboxed (no network) and uses the page SDK: `import { page } from \"/__page-sdk.js\"` → page.data, page.onData(fn), await page.state.get(), page.state.set(obj), page.send(text, data), page.ready(). Returns the id and folder; the files are yours to edit later with Read / Write / Edit (the open card reloads by itself).",
+          "description": "Create an interactive page and show it as a card in the chat. Prefer a `template` (see list_templates) with its `data`. When none fits, give a `brief` (what the page does, what it shows, which buttons send what back to you) and a fast writer model builds it in ~10-30 s; or give the whole one-file `html` yourself. A custom page runs sandboxed (https fetch / images / CDN scripts / <iframe> of outside sites work unless the user turned internet for pages off; fetch needs CORS) and uses the page SDK: `import { page } from \"/__page-sdk.js\"` → page.data, page.onData(fn), await page.state.get(), page.state.set(obj), page.send(text, data), page.ready(). Returns the id and folder; the files are yours to edit later with Read / Write / Edit (the open card reloads by itself).",
           "inputSchema": {
             "type": "object",
             "properties": {

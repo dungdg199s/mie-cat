@@ -142,6 +142,7 @@ export function render() {
       section(
         t("secPages"),
         setRow(t("pagesOn"), t("pagesOnHint"), switchEl(s.pagesEnabled !== false, t("pagesOn"), (on) => save({ pagesEnabled: on }))),
+        setRow(t("pagesWeb"), t("pagesWebHint"), switchEl(s.pagesWeb !== false, t("pagesWeb"), (on) => save({ pagesWeb: on }))),
         setRow(t("pageModel"), t("pageModelHint"), pageModelSel),
       ),
       section(

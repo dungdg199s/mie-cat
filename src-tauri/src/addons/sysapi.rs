@@ -197,7 +197,7 @@ pub fn addon_battery(app: AppHandle, id: String) -> Result<Value, String> {
 #[derive(Default)]
 pub struct FetchLimiter(Mutex<HashMap<String, Vec<Instant>>>);
 
-/// URL được phép: https, host khớp đúng một domain trong `network:<domain>` đã cấp.
+/// URL được phép: https, host khớp đúng một domain trong `network:<domain>` đã cấp (`network:*`: mọi host).
 fn allowed_host(url: &str, domains: &[&str]) -> Result<(), String> {
     let rest = url
         .strip_prefix("https://")
@@ -216,7 +216,7 @@ fn allowed_host(url: &str, domains: &[&str]) -> Result<(), String> {
             }
         })
         .to_ascii_lowercase();
-    if domains.iter().any(|d| d.eq_ignore_ascii_case(&host)) {
+    if domains.iter().any(|d| *d == "*" || d.eq_ignore_ascii_case(&host)) {
         Ok(())
     } else {
         Err(format!("{DENIED}: \"network:{host}\""))
